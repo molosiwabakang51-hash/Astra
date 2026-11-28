@@ -1,0 +1,47 @@
+name: Qwen3 bitwise GGUF neural export proof
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/qwen3-gguf-tensor-proof.yml'
+      - 'scripts/quality/verify_qwen_gguf_tensor_export.py'
+      - 'scripts/tests/test_qwen_gguf_tensor_export.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  proof:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Verify adversarial binary contracts
+        run: python -m unittest discover -s scripts/tests -p test_qwen_gguf_tensor_export.py -v
+      - name: Install exact tensor reader
+        run: |
+          python -m pip install safetensors==0.5.3 numpy==2.2.6
+          python -m pip check
+      - name: Recover both pinned original artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/46049366258" | python -c 'import json,sys; r=json.load(sys.stdin); assert r["head_sha"]=="660c30a6ef0b87d0e1e11f7ff7a84ab4f576a2bc" and r["status"]=="completed"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/46182755533" | python -c 'import json,sys; r=json.load(sys.stdin); assert r["head_sha"]=="78f5a3155403f3a931fc5e0d3308b1e1773001dd" and r["status"]=="completed"'
+          gh run download 46049366258 --repo "$GITHUB_REPOSITORY" --name qwen3-rationale-resume-checkpoints --dir checkpoints
+          gh run download 46182755533 --repo "$GITHUB_REPOSITORY" --name qwen3-rationale-native-gguf --dir exported
+      - name: Verify every original and exported FP32 tensor
+        run: |
+          mkdir -p evaluation
+          python scripts/quality/verify_qwen_gguf_tensor_export.py checkpoints/rationale/step-096 exported > evaluation/gguf-tensor-proof.json
+          cat evaluation/gguf-tensor-proof.json >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v6
+        with:
+          name: qwen3-gguf-tensor-proof
+          path: evaluation/gguf-tensor-proof.json
+          if-no-files-found: error
+          retention-days: 14
