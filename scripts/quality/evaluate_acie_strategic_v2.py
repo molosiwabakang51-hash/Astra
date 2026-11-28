@@ -66,6 +66,7 @@ def index_manifest(m):
     host=[configs[r] for r in ROUTES[:-1]]
     for k in ("base_sha256","runtime_sha256","context_tokens","device_label"):
         require(all(c[k]==host[0][k] for c in host),"host comparison mismatch: "+k)
+    require(configs["unmodified"]["policy_sha256"]==configs["optimized"]["policy_sha256"],"model-only policy mismatch")
     require(len({configs[r]["adapter_sha256"] for r in ROUTES[1:]})==1,"different adapted weights")
     require(configs["android"]["context_tokens"]==configs["complete"]["context_tokens"],"android context mismatch")
     require(isinstance(m["runs"],list) and len(m["runs"])==12,"twelve planned runs required")
