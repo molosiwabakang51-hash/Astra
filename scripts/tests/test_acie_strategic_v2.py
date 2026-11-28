@@ -11,7 +11,7 @@ def fixture():
     configs={}
     for r in q.ROUTES:
         configs[r]=dict(commit="a"*40,base_sha256=q.MODEL,adapter_sha256=None if r=="unmodified" else "b"*64,
-            policy_sha256=hashlib.sha256(r.encode()).hexdigest(),runtime_sha256="c"*64,
+            policy_sha256=hashlib.sha256(("model_only" if r in ("unmodified","optimized") else r).encode()).hexdigest(),runtime_sha256="c"*64,
             device_label="handset" if r=="android" else "host",environment="physical_android" if r=="android" else "host_cpu",
             apk_sha256="d"*64 if r=="android" else None,context_tokens=4096)
     m=dict(protocol=q.PROTOCOL+"-freeze",configurations=configs,runs=[]);record=dict(protocol=q.PROTOCOL,runs=[])
@@ -64,6 +64,8 @@ class StrategicTests(unittest.TestCase):
         for k,v in (("family_id","unknown-family"),("rubric_sha256",m["runs"][0]["cases"][0]["rubric_sha256"]),("dimension","planning")):
             bad=copy.deepcopy(m);bad["runs"][1]["cases"][0][k]=v
             self.assertEqual(self.check(bad,r)["status"],"INCOMPLETE",k)
+        bad=copy.deepcopy(m);bad["configurations"]["optimized"]["policy_sha256"]="e"*64
+        self.assertEqual(self.check(bad,r)["status"],"INCOMPLETE")
         bad=copy.deepcopy(m);bad["configurations"]["complete"]["adapter_sha256"]="e"*64
         self.assertEqual(self.check(bad,r)["status"],"INCOMPLETE")
     def test_strict_json(self):
