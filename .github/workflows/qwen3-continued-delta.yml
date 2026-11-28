@@ -1,0 +1,70 @@
+name: Qwen3 conservative continued neural delta
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/qwen3-continued-delta.yml'
+      - 'scripts/quality/qwen_continued_delta.py'
+      - 'scripts/quality/evaluate_qwen_continued_delta.py'
+      - 'scripts/tests/test_qwen_continued_delta.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: astra-continued-delta-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  evaluate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    env:
+      HF_HUB_DISABLE_TELEMETRY: '1'
+      TOKENIZERS_PARALLELISM: 'false'
+      OMP_NUM_THREADS: '4'
+      MKL_NUM_THREADS: '4'
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Verify zero-regression retention gate
+        run: python -m unittest discover -s scripts/tests -p test_qwen_continued_delta.py -v
+      - name: Install pinned CPU dependencies
+        run: |
+          python -m pip install --index-url https://download.pytorch.org/whl/cpu torch==2.7.1
+          python -m pip install transformers==4.52.4 peft==0.15.2 accelerate==1.7.0 huggingface-hub==0.32.4 safetensors==0.5.3 numpy==2.2.6
+          python -m pip check
+      - name: Execute actual effective-delta tensor tests
+        run: python -m unittest discover -s scripts/tests -p test_qwen_continued_delta.py -v
+      - name: Recover exact original and continued neural artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/46182911906" | python -c 'import json,sys; r=json.load(sys.stdin); assert r["head_sha"]=="f754a478a39f9ddfbf6b718217847fe0087a63c0" and r["status"]=="completed" and r["conclusion"]=="success"'
+          gh run download 46049366258 --repo "$GITHUB_REPOSITORY" --name qwen3-rationale-resume-checkpoints --dir recovered
+          gh run download 46182911906 --repo "$GITHUB_REPOSITORY" --name qwen3-paraphrase-supervision-trained --dir trained
+          gh run download 46182911906 --repo "$GITHUB_REPOSITORY" --name qwen3-paraphrase-supervision-results --dir archive
+          gh run download 46144672209 --repo "$GITHUB_REPOSITORY" --name qwen3-rationale-budget-results --dir math-archive
+          gh run download 46146030548 --repo "$GITHUB_REPOSITORY" --name qwen3-rationale-retention-results --dir knowledge-archive
+      - name: Evaluate learned reasoning and factual retention without retraining
+        timeout-minutes: 135
+        run: |
+          python scripts/quality/evaluate_qwen_continued_delta.py evaluation/continued-delta recovered trained archive math-archive knowledge-archive
+          python -c 'import json; r=json.load(open("evaluation/continued-delta/report.json")); print(json.dumps(r["gate"],indent=2))' >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: qwen3-continued-delta-candidate
+          path: |
+            evaluation/continued-delta/candidate/
+            evaluation/continued-delta/composition.json
+          if-no-files-found: warn
+          retention-days: 14
+      - uses: actions/upload-artifact@v6
+        with:
+          name: qwen3-continued-delta-results
+          path: evaluation/continued-delta/report.json
+          if-no-files-found: error
+          retention-days: 14
