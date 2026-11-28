@@ -8,6 +8,7 @@ import hashlib
 import json
 import math
 import os
+import secrets
 from pathlib import Path
 import subprocess
 import time
@@ -77,7 +78,7 @@ def execute_case(request,case,turns,p,context,scale):
     for i,user in enumerate(turns):
         messages.append({"role":"user","content":user})
         try:
-            formatted=request("/apply-template",{"messages":messages,"chat_template_kwargs":{"enable_thinking":p["enable_thinking"]}})
+            formatted=request("/apply-template",{"messages":[dict(m) for m in messages],"chat_template_kwargs":{"enable_thinking":p["enable_thinking"]}})
             text=formatted.get("prompt")
             require(isinstance(text,str) and 0<len(text)<=262144,"template failure")
             if not p["enable_thinking"]:
@@ -117,15 +118,19 @@ def run(manifest,expected,form,route,private,policy_path,model,binary,adapter,ou
     # Keep sensitive outputs local and never overwrite. Reviewer must run on
     # an isolated host; --offline and loopback do not prove airplane mode.
     out.mkdir(parents=True,exist_ok=False,mode=0o700)
-    opener=urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    api_key=secrets.token_urlsafe(32)
+    # Reject redirects; private prompt data must stay on this exact endpoint.
+    class NoRedirect(urllib.request.HTTPRedirectHandler):
+        def redirect_request(self,*args,**kwargs):raise ValueError("unexpected redirect")
+    opener=urllib.request.build_opener(urllib.request.ProxyHandler({}),NoRedirect())
     def request(endpoint,payload=None,timeout=180):
         require(endpoint in ("/health","/apply-template","/tokenize","/completion","/lora-adapters"),"unsupported endpoint")
         req=urllib.request.Request("http://127.0.0.1:"+str(PORT)+endpoint,
-            data=None if payload is None else json.dumps(payload).encode(),headers={"Content-Type":"application/json"})
+            data=None if payload is None else json.dumps(payload).encode(),headers={"Content-Type":"application/json","Authorization":"Bearer "+api_key})
         with opener.open(req,timeout=timeout) as r:raw=r.read(MAX_REPLY+1)
         require(len(raw)<=MAX_REPLY,"oversized native response")
         return json.loads(raw)
-    cmd=[str(binary.resolve()),"-m",str(model.resolve()),"--offline","--log-disable","--host","127.0.0.1","--port",str(PORT),
+    cmd=[str(binary.resolve()),"-m",str(model.resolve()),"--offline","--log-disable","--jinja","--api-key",api_key,"--host","127.0.0.1","--port",str(PORT),
          "--ctx-size",str(c["context_tokens"]),"--parallel","1","--threads",str(p["threads"]),
          "--n-gpu-layers","0","--no-context-shift"]
     scale=None
