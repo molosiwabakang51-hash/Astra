@@ -115,6 +115,10 @@ def run(manifest,expected,form,route,private,policy_path,model,binary,adapter,ou
     else:require(adapter is None,"unmodified route must not load adapter")
     p=read_json(policy_path);require(policy_ok(p,c["context_tokens"]),"invalid frozen policy")
     cases=private_plan(private,planned[form,route])
+    return _execute_committed(cases,p,c,expected,form,route,policy_path,model,binary,adapter,out)
+
+def _execute_committed(cases,p,c,expected,form,route,policy_path,model,binary,adapter,out):
+    """Shared native execution core; only run() enforces the full private manifest."""
     # Keep sensitive outputs local and never overwrite. Reviewer must run on
     # an isolated host; --offline and loopback do not prove airplane mode.
     out.mkdir(parents=True,exist_ok=False,mode=0o700)
