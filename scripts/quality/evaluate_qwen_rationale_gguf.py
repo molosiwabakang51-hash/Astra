@@ -7,6 +7,7 @@ import json
 import math
 from pathlib import Path
 import subprocess
+import shutil
 import tempfile
 import time
 import urllib.request
@@ -18,6 +19,9 @@ import run_qwen_profile_comparison as native
 
 CAP=256
 SCALE=1.0
+EXPORT_JSON_SHA="0d733f9685e348b212e809360b1dbc28eea45da5582a0c6625a2e6b44e82e98b"
+EXPORT_GGUF_SHA="9735602e737b5bcd713ca77a848322eb460ff5d1985984e345beed06bb2f337c"
+EXPORT_BYTES=918848
 
 def shapes():
     result={}
@@ -34,6 +38,57 @@ def check_adapters(rows,path,scale):
     row=rows[0]
     if type(row.get("id")) is not int or row["id"]!=0 or not isinstance(row.get("path"),str) or Path(row["path"]).resolve()!=path.resolve() or type(row.get("scale")) not in (int,float) or row["scale"]!=scale:
         raise ValueError("Native adapter identity or scale mismatch")
+
+def set_adapter(request,path,scale):
+    if type(scale) not in (int,float) or scale not in (0.,1.):
+        raise ValueError("Unexpected trial scale")
+    response=request("/lora-adapters",[{"id":0,"scale":scale}])
+    if not isinstance(response,dict) or response.get("success") is not True:
+        raise RuntimeError("Adapter scale update not acknowledged")
+    check_adapters(request("/lora-adapters"),path,scale)
+
+def completion_payload(prefix,seed,scale):
+    if type(scale) not in (int,float) or scale not in (0.,1.):
+        raise ValueError("Unexpected trial scale")
+    return dict(prompt=prefix,n_predict=CAP,temperature=0.,top_k=1,top_p=1.,min_p=0.,
+        repeat_penalty=1.,presence_penalty=0.,frequency_penalty=0.,seed=seed,
+        cache_prompt=False,stream=False,ignore_eos=False,lora=[{"id":0,"scale":scale}])
+
+def verified_export(root):
+    manifest=root/"export.json"
+    gguf=root/"rationale.f32.gguf"
+    if not manifest.is_file() or not 0<manifest.stat().st_size<=65536 or file_digest(manifest)!=EXPORT_JSON_SHA:
+        raise ValueError("Unpinned export manifest")
+    evidence=json.loads(manifest.read_text())
+    expected=dict(status="EXPORTED_UNEVALUATED_GGUF_ADAPTER",source_manifest_sha256=PINS["rationale"][0],
+        source_parameter_sha256=PINS["rationale"][1],model=MODEL,revision=REVISION,
+        conversion_base_sha256=BASE_HASHES,quantized_base_sha256=native.MODEL_SHA256,
+        gguf_bytes=EXPORT_BYTES,gguf_sha256=EXPORT_GGUF_SHA)
+    if any(evidence.get(k)!=v for k,v in expected.items()) or not gguf.is_file() or gguf.stat().st_size!=EXPORT_BYTES or file_digest(gguf)!=EXPORT_GGUF_SHA:
+        raise ValueError("Wrong exported adapter")
+    with gguf.open("rb") as stream:
+        if stream.read(4)!=b"GGUF":
+            raise ValueError("Invalid adapter magic")
+    return gguf,evidence
+
+def prepare_recovered(out,root):
+    from huggingface_hub import snapshot_download
+    from transformers import AutoTokenizer
+    src,evidence=verified_export(root)
+    local=Path(snapshot_download(repo_id=MODEL,revision=REVISION,allow_patterns=["*.json","*.txt","*.model"]))
+    if local.name!=REVISION:
+        raise RuntimeError("Wrong tokenizer revision")
+    tok=AutoTokenizer.from_pretrained(local,trust_remote_code=False,local_files_only=True)
+    if tok.eos_token_id!=151645:
+        raise RuntimeError("Wrong tokenizer EOS")
+    gguf=out/"rationale.f32.gguf"
+    shutil.copyfile(src,gguf)
+    shutil.copyfile(root/"export.json",out/"export.json")
+    verified_export(out)
+    dev=curriculum(False,8)+controls()
+    selected=[(i,e) for i,e in enumerate(dev) if e.domain in ("quantity","abstraction","control")]
+    prompts=[(i,e,encode(tok,e,False)[2]) for i,e in selected]
+    return gguf,evidence,prompts
 
 def score_reply(reply,expected):
     if not isinstance(reply,dict) or not isinstance(reply.get("content"),str):
@@ -112,10 +167,10 @@ def prepare(out,checkpoints,upstream):
     prompts=[(i,e,encode(tok,e,False)[2]) for i,e in selected]
     return gguf,evidence,prompts
 
-def run(out,checkpoints,upstream,binary):
+def run(out,checkpoints,upstream,binary,recovered_export=None):
     out.mkdir(parents=True,exist_ok=False)
     if not native.check_model(native.MODEL_PATH): raise RuntimeError("Wrong quantized base")
-    gguf,evidence,prompts=prepare(out,checkpoints,upstream)
+    gguf,evidence,prompts=(prepare_recovered(out,recovered_export) if recovered_export is not None else prepare(out,checkpoints,upstream))
     opener=urllib.request.build_opener(urllib.request.ProxyHandler({}))
     def request(path,payload=None,timeout=180):
         if path not in ("/health","/lora-adapters","/completion"): raise ValueError("Unsupported endpoint")
@@ -128,7 +183,7 @@ def run(out,checkpoints,upstream,binary):
     command=[str(binary.resolve()),"-m",str(native.MODEL_PATH.resolve()),"--host","127.0.0.1",
         "--port",str(native.PORT),"--ctx-size","4096","--parallel","1","--threads","4",
         "--batch-size","256","--ubatch-size","256","--n-gpu-layers","0","--no-context-shift",
-        "--lora",str(gguf.resolve()),"--lora-init-without-apply"]
+        "--lora-scaled",str(gguf.resolve())+":0","--lora-init-without-apply"]
     with (out/"native.log").open("w+") as log:
         process=subprocess.Popen(command,stdout=log,stderr=log)
         try:
@@ -140,15 +195,12 @@ def run(out,checkpoints,upstream,binary):
                 except (OSError,ValueError): pass
                 time.sleep(1)
             else: raise RuntimeError("Native startup timeout")
-            check_adapters(request("/lora-adapters"),gguf,0.)
+            set_adapter(request,gguf,0.)
             def evaluate(scale):
-                request("/lora-adapters",[{"id":0,"scale":scale}])
-                check_adapters(request("/lora-adapters"),gguf,scale)
+                set_adapter(request,gguf,scale)
                 rows=[]
                 for i,e,prefix in prompts:
-                    payload=dict(prompt=prefix,n_predict=CAP,temperature=0.,top_k=1,top_p=1.,min_p=0.,
-                        repeat_penalty=1.,presence_penalty=0.,frequency_penalty=0.,seed=SEED+i,
-                        cache_prompt=False,stream=False,ignore_eos=False)
+                    payload=completion_payload(prefix,SEED+i,scale)
                     start=time.monotonic()
                     reply=request("/completion",payload)
                     rows.append(dict(ident=str(i),domain=e.domain,expected=e.answer,
@@ -170,7 +222,7 @@ def run(out,checkpoints,upstream,binary):
     if not native.check_model(native.MODEL_PATH) or file_digest(gguf)!=evidence["gguf_sha256"]:
         raise RuntimeError("Model or adapter changed")
     report=dict(status="COMPLETE_NATIVE_GGUF_RATIONALE_TRANSFER",export=evidence,cap=CAP,
-        baseline=baseline,candidate=candidate,baseline_summary=summarize(baseline),
+        reused_export=recovered_export is not None,baseline=baseline,candidate=candidate,baseline_summary=summarize(baseline),
         candidate_summary=summarize(candidate),paired=paired(baseline,candidate),
         frozen_native_baseline_reproduced=True,official_ai_rating=None,
         scope="Pinned Q4_K_M base and f32 LoRA, host CPU llama-server; 20 reused public development questions. Native engine/quantization differs from FP32 evaluation; no direct causal quantization-only comparison, handset integration or independent rating.")
@@ -179,5 +231,6 @@ def run(out,checkpoints,upstream,binary):
 if __name__=="__main__":
     p=argparse.ArgumentParser(description=__doc__)
     for name in ("output","checkpoints","upstream","binary"):p.add_argument(name,type=Path)
+    p.add_argument("--recovered-export",type=Path)
     a=p.parse_args()
-    run(a.output,a.checkpoints,a.upstream,a.binary)
+    run(a.output,a.checkpoints,a.upstream,a.binary,a.recovered_export)
