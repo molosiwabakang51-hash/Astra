@@ -5,6 +5,52 @@ sys.path.insert(0,str(pathlib.Path(__file__).resolve().parents[1]/"quality"))
 from evaluate_qwen_rationale_gguf import shapes,check_adapters,score_reply,CAP
 
 class NativeTransferTests(unittest.TestCase):
+    def test_explicit_scale_update_and_request(self):
+        from evaluate_qwen_rationale_gguf import set_adapter,completion_payload
+        p=pathlib.Path("candidate.gguf")
+        calls=[]
+        state=[1.]
+        def request(endpoint,payload=None):
+            calls.append((endpoint,payload))
+            if payload is not None:
+                state[0]=payload[0]["scale"]
+                return {"success":True}
+            return [{"id":0,"path":str(p),"scale":state[0]}]
+        for scale in (0.,1.,0.):
+            set_adapter(request,p,scale)
+            payload=completion_payload([1,2,3],42,scale)
+            self.assertEqual(payload["lora"],[{"id":0,"scale":scale}])
+            self.assertFalse(payload["cache_prompt"])
+            self.assertEqual(payload["seed"],42)
+        self.assertEqual([x[1][0]["scale"] for x in calls if x[1] is not None],[0.,1.,0.])
+        with self.assertRaises(RuntimeError):set_adapter(lambda *a:{"success":False},p,0.)
+        with self.assertRaises(ValueError):set_adapter(request,p,.5)
+        with self.assertRaises(ValueError):completion_payload([1],1,True)
+    def test_recovered_export_hashes(self):
+        import hashlib
+        import json
+        import tempfile
+        from unittest.mock import patch
+        import evaluate_qwen_rationale_gguf as gguf
+        with tempfile.TemporaryDirectory() as tmp:
+            root=pathlib.Path(tmp)
+            b=b"GGUF-example"
+            sha=hashlib.sha256(b).hexdigest()
+            data=dict(status="EXPORTED_UNEVALUATED_GGUF_ADAPTER",
+                source_manifest_sha256=gguf.PINS["rationale"][0],source_parameter_sha256=gguf.PINS["rationale"][1],
+                model=gguf.MODEL,revision=gguf.REVISION,conversion_base_sha256=gguf.BASE_HASHES,
+                quantized_base_sha256=gguf.native.MODEL_SHA256,gguf_bytes=len(b),gguf_sha256=sha)
+            manifest=json.dumps(data).encode()
+            with patch.multiple(gguf,EXPORT_JSON_SHA=hashlib.sha256(manifest).hexdigest(),EXPORT_GGUF_SHA=sha,EXPORT_BYTES=len(b)):
+                (root/"export.json").write_bytes(manifest)
+                path=root/"rationale.f32.gguf"
+                path.write_bytes(b)
+                self.assertEqual(gguf.verified_export(root),(path,data))
+                path.write_bytes(b"GGUF-changed")
+                with self.assertRaises(ValueError):gguf.verified_export(root)
+                path.write_bytes(b)
+                (root/"export.json").write_bytes(manifest+b" ")
+                with self.assertRaises(ValueError):gguf.verified_export(root)
     def test_conversion_base_requires_exact_shards(self):
         import hashlib
         import tempfile
