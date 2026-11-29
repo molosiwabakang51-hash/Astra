@@ -17,7 +17,8 @@ def training():
         x,y,z=rng.sample(range(510,980),3)
         if i%3==0:x=-x
         tie=i%4==0
-        new=y if tie else x+3
+        # Reserve equality for explicitly generated tie cases.
+        new=y if tie else x+3 if x+3!=y else x+4
         steps=(Step(((a,x),(b,y),(c,z)),"higher",(a,b)),
             Step(((a,new),(c,None)),"higher",(a,b)),
             Step((),"sum",(a,c)) if i%2==0 else Step((),"difference",(a,b)))
