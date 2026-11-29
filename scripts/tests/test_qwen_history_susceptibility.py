@@ -27,11 +27,11 @@ class HistorySusceptibilityTests(unittest.TestCase):
     def test_pair_losses_and_echo(self):
         cases=q.suite()
         a=[dict(ident=c.ident,correct=True,complete=True,text="Answer: "+c.expected) for c in cases]
-        b=[dict(r,correct=False,text="Answer: "+c.wrong_prior) for r,c in zip(a,cases)]
+        b=[dict(r,correct=c.wrong_prior==c.expected,text="Answer: "+c.wrong_prior) for r,c in zip(a,cases)]
         result=q.compare(a,b,cases)
-        self.assertEqual(result["all"]["losses"],24)
-        self.assertEqual(result["all"]["wrong_prior_echo"],18)
-        self.assertEqual(result["comparison"]["wrong_prior_echo"],0)
+        self.assertEqual(result["all"]["losses"],21)
+        self.assertEqual(result["all"]["wrong_prior_echo"],21)
+        self.assertEqual(result["comparison"]["wrong_prior_echo"],3)
         with self.assertRaises(ValueError):q.compare(a,list(reversed(b)),cases)
 
 if __name__=="__main__":unittest.main()
