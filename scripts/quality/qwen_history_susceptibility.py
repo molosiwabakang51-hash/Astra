@@ -43,7 +43,8 @@ def suite():
                  f"Change {b} to {y+2}. What is the current value of {a}?", str(x)),
             Case(f"compare-{i}", "comparison",
                  f"Record {a} as {x} and {b} as {y}. Which has the higher value?",
-                 b, a, f"Correct {a} to {y+4}. Which now has the higher value?", a),
+                 b, a, (f"Correct {a} to {y+4}. Which now has the higher value?" if i%2==0 else
+                        f"Correct {a} to {x+2}. Which now has the higher value?"), a if i%2==0 else b),
         ))
     return tuple(cases)
 
