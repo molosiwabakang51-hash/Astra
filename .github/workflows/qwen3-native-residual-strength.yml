@@ -1,0 +1,68 @@
+name: Qwen3 native residual strength tradeoff
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/qwen3-native-residual-strength.yml'
+      - 'scripts/quality/evaluate_qwen_native_residual_strength.py'
+      - 'scripts/quality/qwen_residual_strength.py'
+      - 'scripts/tests/test_qwen_residual_strength.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: astra-native-strength-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  evaluate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    env:
+      HF_HUB_DISABLE_TELEMETRY: '1'
+      TOKENIZERS_PARALLELISM: 'false'
+      OMP_NUM_THREADS: '4'
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Validate native scoring and adapter identity
+        run: python -m unittest discover -s scripts/tests -p test_qwen_residual_strength.py -v
+      - name: Obtain exact runtime and verified GGUF
+        run: |
+          set -euo pipefail
+          python -c 'import sys; sys.path.insert(0,"scripts"); from prepare_offline_android import prepare_model; prepare_model()'
+          git clone --depth 1 --branch b12248 https://github.com/ggml-org/llama.cpp.git cpu-llama
+          [[ "$(git -C cpu-llama rev-parse HEAD)" == 3837bf0* ]]
+          cmake -S cpu-llama -B cpu-build -G Ninja -DCMAKE_BUILD_TYPE=Release -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_EXAMPLES=OFF -DLLAMA_BUILD_TOOLS=ON -DLLAMA_BUILD_SERVER=ON -DLLAMA_BUILD_UI=OFF -DLLAMA_USE_PREBUILT_UI=OFF -DGGML_CUDA=OFF
+          cmake --build cpu-build --target llama-server --parallel 4
+      - name: Install pinned tokenizer dependencies
+        run: |
+          python -m pip install --index-url https://download.pytorch.org/whl/cpu torch==2.7.1
+          python -m pip install safetensors==0.5.3 sentencepiece==0.2.0 transformers==4.52.4 huggingface-hub==0.32.4 numpy==2.2.6 jinja2==3.1.6
+          python -m pip check
+      - name: Recover exact native residual and archived comparison
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/46293314924" | python -c 'import json,sys; r=json.load(sys.stdin); assert r["head_sha"]=="3bb423497718a12bd27f815989b2140e2638a9d6" and r["conclusion"]=="success"'
+          gh run download 46293314924 --repo "$GITHUB_REPOSITORY" --name qwen3-native-retention-candidates-results --dir recovered
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/46293140500" | python -c 'import json,sys; r=json.load(sys.stdin); assert r["head_sha"]=="d7141956c8f00bbf91b6d3c24c7623bd6b7f0781" and r["conclusion"]=="success"'
+          gh run download 46293140500 --repo "$GITHUB_REPOSITORY" --name qwen3-native-dialogue-termination-results --dir live-archive
+      - name: Evaluate actual native residual strength
+        timeout-minutes: 120
+        run: |
+          python scripts/quality/evaluate_qwen_native_residual_strength.py evaluation/native-residual-strength recovered cpu-build/bin/llama-server live-archive
+          python -c 'import json; r=json.load(open("evaluation/native-residual-strength/report.json")); print(json.dumps({k:r[k] for k in ("comparisons","summaries","half_vs_full","archived_full_reproduced","archived_live_reproduced")},indent=2))' >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: qwen3-native-residual-strength-results
+          path: |
+            evaluation/native-residual-strength/report.json
+            evaluation/native-residual-strength/*.native.log
+            evaluation/native-residual-strength/*.partial.json
+          if-no-files-found: warn
+          retention-days: 14
