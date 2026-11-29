@@ -1,0 +1,75 @@
+name: Qwen3 native retention candidate transfer
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/qwen3-native-retention-candidates.yml'
+      - 'scripts/quality/evaluate_qwen_native_retention_candidates.py'
+      - 'scripts/quality/qwen_native_candidate_export.py'
+      - 'scripts/tests/test_qwen_native_retention_candidates.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: astra-native-candidates-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  evaluate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    env:
+      HF_HUB_DISABLE_TELEMETRY: '1'
+      TOKENIZERS_PARALLELISM: 'false'
+      OMP_NUM_THREADS: '4'
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Validate native scoring and adapter identity
+        run: python -m unittest discover -s scripts/tests -p test_qwen_native_retention_candidates.py -v
+      - name: Obtain exact runtime and verified GGUF
+        run: |
+          set -euo pipefail
+          python -c 'import sys; sys.path.insert(0,"scripts"); from prepare_offline_android import prepare_model; prepare_model()'
+          git clone --depth 1 --branch b12248 https://github.com/ggml-org/llama.cpp.git cpu-llama
+          [[ "$(git -C cpu-llama rev-parse HEAD)" == 3837bf0* ]]
+          cmake -S cpu-llama -B cpu-build -G Ninja -DCMAKE_BUILD_TYPE=Release -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_EXAMPLES=OFF -DLLAMA_BUILD_TOOLS=ON -DLLAMA_BUILD_SERVER=ON -DLLAMA_BUILD_UI=OFF -DLLAMA_USE_PREBUILT_UI=OFF -DGGML_CUDA=OFF
+          cmake --build cpu-build --target llama-server --parallel 4
+      - name: Install pinned tokenizer dependencies
+        run: |
+          python -m pip install --index-url https://download.pytorch.org/whl/cpu torch==2.7.1
+          python -m pip install safetensors==0.5.3 sentencepiece==0.2.0 transformers==4.52.4 huggingface-hub==0.32.4 numpy==2.2.6 jinja2==3.1.6
+          python -m pip install -e cpu-llama/gguf-py
+          python -m pip check
+      - name: Recover exact verified native adapter and FP32 reports
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/46189953671" | python -c 'import json,sys; r=json.load(sys.stdin); assert r["head_sha"]=="349a1d5eb3b1cfb6c6057ba03891fbf9b588f803" and r["status"]=="completed" and r["conclusion"]=="success"'
+          gh run download 46189953671 --repo "$GITHUB_REPOSITORY" --name qwen3-rationale-native-gguf --dir recovered-export
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/46203586937" | python -c 'import json,sys; r=json.load(sys.stdin); assert r["head_sha"]=="5836c44cd443cf60bc25f54e82ac7f3dd4460461" and r["conclusion"]=="success"'
+          gh run download 46203586937 --repo "$GITHUB_REPOSITORY" --name qwen3-frozen-layer-residual-trained --dir candidates/residual
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/46201382321" | python -c 'import json,sys; r=json.load(sys.stdin); assert r["head_sha"]=="cfa7d1e748bf8efecaebc9fd45ca8abdba677b5f" and r["conclusion"]=="success"'
+          gh run download 46201382321 --repo "$GITHUB_REPOSITORY" --name qwen3-effective-trust-region-trained --dir candidates/trust
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/46206588013" | python -c 'import json,sys; r=json.load(sys.stdin); assert r["head_sha"]=="c7693c864cfe3c1fa14b2ef330521f64844364d7" and r["conclusion"]=="success"'
+          gh run download 46206588013 --repo "$GITHUB_REPOSITORY" --name qwen3-projection-ablation-candidate --dir candidates/projection
+          gh run download 46203586937 --repo "$GITHUB_REPOSITORY" --name qwen3-frozen-layer-residual-results --dir residual-archive
+      - name: Evaluate actual native retention candidates
+        timeout-minutes: 120
+        run: |
+          python scripts/quality/evaluate_qwen_native_retention_candidates.py evaluation/native-candidates candidates recovered-export cpu-llama cpu-build/bin/llama-server residual-archive
+          python -c 'import json; r=json.load(open("evaluation/native-candidates/report.json")); print(json.dumps({k:r[k] for k in ("comparisons","summaries")},indent=2))' >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: qwen3-native-retention-candidates-results
+          path: |
+            evaluation/native-candidates/report.json
+            evaluation/native-candidates/*.native.log
+            evaluation/native-candidates/*.f32.gguf
+            evaluation/native-candidates/exports.json
+          if-no-files-found: warn
+          retention-days: 14
