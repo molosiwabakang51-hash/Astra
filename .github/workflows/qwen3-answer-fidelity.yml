@@ -1,0 +1,38 @@
+name: Qwen3 archived answer fidelity
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/qwen3-answer-fidelity.yml'
+      - 'scripts/quality/qwen_answer_fidelity.py'
+      - 'scripts/tests/test_qwen_answer_fidelity.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Verify diagnostic boundaries
+        run: python -m unittest discover -s scripts/tests -p test_qwen_answer_fidelity.py -v
+      - name: Recover actual completed neural evaluation
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/46255525674" | python -c 'import json,sys; r=json.load(sys.stdin); assert r["head_sha"]=="a26b320bd1505a782a8a1ebbb3f3ddba4e35c912" and r["conclusion"]=="success"'
+          gh run download 46255525674 --repo "$GITHUB_REPOSITORY" --name qwen3-terminal-margin-results --dir recovered
+          python scripts/quality/qwen_answer_fidelity.py recovered/report.json fidelity.json
+          python -c 'import json; r=json.load(open("fidelity.json")); print(json.dumps({k:v["groups"] for k,v in r["arms"].items()},indent=2))' >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v6
+        with:
+          name: qwen3-answer-fidelity-results
+          path: fidelity.json
+          if-no-files-found: error
+          retention-days: 14
