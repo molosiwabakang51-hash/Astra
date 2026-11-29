@@ -1,0 +1,44 @@
+name: Qwen3 learned history update geometry
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/qwen3-history-update-geometry.yml'
+      - 'scripts/quality/qwen_history_update_geometry.py'
+      - 'scripts/tests/test_qwen_history_update_geometry.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Install pinned dependencies and verify dense oracle
+        run: |
+          python -m pip install numpy==2.2.6 safetensors==0.5.3
+          python -m unittest discover -s scripts/tests -p test_qwen_history_update_geometry.py -v
+      - name: Recover exact trained adapters
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/46255525674" | python -c 'import json,sys; r=json.load(sys.stdin); assert r["head_sha"]=="a26b320bd1505a782a8a1ebbb3f3ddba4e35c912" and r["conclusion"]=="success"'
+          gh run download 46255525674 --repo "$GITHUB_REPOSITORY" --name qwen3-terminal-margin-trained --dir candidates/terminal
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/46293670842" | python -c 'import json,sys; r=json.load(sys.stdin); assert r["head_sha"]=="238a6e3d24214972be15ccdc2073cd444c9957bc" and r["status"]=="completed" and r["conclusion"]=="failure"'
+          gh run download 46293670842 --repo "$GITHUB_REPOSITORY" --name qwen3-noisy-history-trained --dir candidates/noisy
+      - name: Measure actual pinned effective weight changes
+        run: |
+          python scripts/quality/qwen_history_update_geometry.py candidates geometry.json
+          cat geometry.json >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v6
+        with:
+          name: qwen3-history-update-geometry
+          path: geometry.json
+          if-no-files-found: error
+          retention-days: 14
