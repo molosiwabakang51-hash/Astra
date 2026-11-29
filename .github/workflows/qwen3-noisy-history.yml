@@ -5,6 +5,8 @@ on:
     paths:
       - '.github/workflows/qwen3-noisy-history.yml'
       - 'scripts/quality/qwen_noisy_history.py'
+      - 'scripts/quality/qwen_noisy_recovery_artifact.py'
+      - 'scripts/tests/test_qwen_noisy_recovery_artifact.py'
       - 'scripts/quality/train_qwen_noisy_history.py'
       - 'scripts/tests/test_qwen_noisy_history.py'
       - 'scripts/tests/test_qwen_rationale_budget.py'
@@ -33,6 +35,7 @@ jobs:
         run: |
           python -m unittest discover -s scripts/tests -p test_qwen_noisy_history.py -v
           python -m unittest discover -s scripts/tests -p test_qwen_rationale_budget.py -v
+          python -m unittest discover -s scripts/tests -p test_qwen_noisy_recovery_artifact.py -v
       - name: Install pinned CPU dependencies
         run: |
           python -m pip install --index-url https://download.pytorch.org/whl/cpu torch==2.7.1
@@ -50,10 +53,12 @@ jobs:
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/46255525674" | python -c 'import json,sys; r=json.load(sys.stdin); assert r["head_sha"]=="a26b320bd1505a782a8a1ebbb3f3ddba4e35c912" and r["conclusion"]=="success"'
           gh run download 46255525674 --repo "$GITHUB_REPOSITORY" --name qwen3-terminal-margin-trained --dir learned
           gh run download 46255525674 --repo "$GITHUB_REPOSITORY" --name qwen3-terminal-margin-results --dir learned-archive
-      - name: Train matched clean and noisy assistant histories
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/46293670842" | python -c 'import json,sys; r=json.load(sys.stdin); assert r["head_sha"]=="238a6e3d24214972be15ccdc2073cd444c9957bc" and r["status"]=="completed" and r["conclusion"]=="failure"'
+          gh run download 46293670842 --repo "$GITHUB_REPOSITORY" --name qwen3-noisy-history-trained --dir recovered-training
+      - name: Resume pinned trained clean and noisy candidates
         timeout-minutes: 200
         run: |
-          python scripts/quality/train_qwen_noisy_history.py evaluation/noisy-history recovered learned learned-archive
+          python scripts/quality/train_qwen_noisy_history.py evaluation/noisy-history recovered learned learned-archive --recovered-training recovered-training
           python -c 'import json; r=json.load(open("evaluation/noisy-history/report.json")); print(json.dumps({"source":r["source_summary"],"adapters":{k:v["summary"] for k,v in r["adapters"].items()},"paired":r["paired_noisy_vs_clean"],"live":r["live_noisy_vs_clean"]},indent=2))' >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v6
         if: always()
@@ -72,8 +77,12 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
       - uses: actions/upload-artifact@v6
+        if: always()
         with:
           name: qwen3-noisy-history-results
-          path: evaluation/noisy-history/report.json
-          if-no-files-found: error
+          path: |
+            evaluation/noisy-history/report.json
+            evaluation/noisy-history/archive-replay.json
+            evaluation/noisy-history/*.partial.json
+          if-no-files-found: warn
           retention-days: 14
