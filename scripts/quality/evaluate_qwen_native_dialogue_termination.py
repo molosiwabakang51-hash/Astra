@@ -40,6 +40,9 @@ def run(out,export,binary,archive,residual):
         "--batch-size","256","--ubatch-size","256","--n-gpu-layers","0","--no-context-shift",
         "--lora-scaled",str(gguf.resolve())+":0","--lora-init-without-apply"]
     routes={}
+    stable=policy.stable_dialogues
+    def checkpoint(name):
+        (out/"partial.json").write_text(json.dumps(dict(status="PARTIAL_UNVERIFIED",routes=routes,last_route=name),indent=2,allow_nan=False)+"\n")
     def evaluate(path,configs,logname):
         cmd=command.copy();cmd[cmd.index("--lora-scaled")+1]=str(path.resolve())+":0"
         with (out/logname).open("w+") as log:
@@ -62,6 +65,7 @@ def run(out,export,binary,archive,residual):
                         print(f"{name}: {i+1}/16",flush=True)
                     check_adapters(request("/lora-adapters"),path,scale)
                     routes[name]=rr
+                    checkpoint(name)
             finally:
                 if proc.poll() is None:
                     proc.terminate()
@@ -69,23 +73,25 @@ def run(out,export,binary,archive,residual):
                     except subprocess.TimeoutExpired:proc.kill();proc.wait()
     evaluate(gguf,(("adapted_legacy",1.,"legacy"),("base_clear",0.,"clear"),
         ("adapted_clear",1.,"clear"),("adapted_legacy_penalty",1.,"legacy_penalty"),
-        ("adapted_clear_penalty",1.,"clear_penalty")),"original.native.log")
+        ("adapted_clear_penalty",1.,"clear_penalty"),("repeat_adapted_legacy",1.,"legacy")),"original.native.log")
     evaluate(candidate,(("residual_clear",1.,"clear"),("residual_clear_penalty",1.,"clear_penalty")),"residual.native.log")
-    stable=lambda rows:[dict(r,turns=[{k:v for k,v in t.items() if k!="elapsed_ms"} for t in r["turns"]]) for r in rows]
-    if stable(routes["adapted_legacy"])!=stable(old["routes"]["adapted_live"]):raise RuntimeError("Archived adapted baseline changed")
+    archived=policy.compare_replays(old["routes"]["adapted_live"],routes["adapted_legacy"])
+    repeated=policy.compare_replays(routes["adapted_legacy"],routes["repeat_adapted_legacy"])
+    (out/"reproduction.json").write_text(json.dumps(dict(archived=archived,same_run=repeated),indent=2)+"\n")
+    if not repeated["exact"]:raise RuntimeError("Same-run adapted baseline changed")
     if not native.check_model(native.MODEL_PATH) or file_digest(gguf)!=EXPORT_GGUF_SHA or file_digest(candidate)!=RESIDUAL_SHA:
         raise RuntimeError("Weights changed")
     report=dict(status="COMPLETE_NATIVE_DIALOGUE_TERMINATION",export=evidence,residual_sha256=RESIDUAL_SHA,
-        suite_sha256=data.digest(cases),archived_adapted_reproduced=True,
+        suite_sha256=data.digest(cases),archived_adapted_reproduced=archived["exact"],same_run_adapted_reproduced=True,reproduction=archived,
         summaries={k:data.summary(v) for k,v in routes.items()},routes=routes,
         diagnostics={k:policy.diagnostics(v) for k,v in routes.items()},
         comparisons={k:data.paired(routes[a],routes[b]) for k,a,b in (
             ("prompt","adapted_legacy","adapted_clear"),("penalty_legacy","adapted_legacy","adapted_legacy_penalty"),
             ("penalty_clear","adapted_clear","adapted_clear_penalty"),("neural_clear","base_clear","adapted_clear"),
             ("residual_clear","adapted_clear","residual_clear"),("residual_penalty","residual_clear","residual_clear_penalty"))},
-        archived_base_clear_comparison=data.paired(old["routes"]["base_live"],routes["base_clear"]),
+        archived_base_clear_comparison=data.paired(old["routes"]["base_live"],routes["base_clear"]) if archived["exact"] else None,
         official_ai_rating=None,production_approved=False,
-        scope="Same public live-context 16 scenarios, four turns each, seven configurations (448 planned turns). Reproduce archived adapted legacy. Two explicit interventions: clearer system wording and repeat_penalty 1.1 versus 1.0; no output rewriting or relaxed grading. Base-clear and residual-clear comparisons; history differs after first turn by design. Not independent, no Android inference or neural parameter update.")
+        scope="Same public live-context 16 scenarios, four turns each, eight configurations (512 planned turns). Archived reproduction recorded explicitly; require exact same-run adapted replay. No archived comparison if archived baseline differs. Two explicit interventions: clearer system wording and repeat_penalty 1.1 versus 1.0; no output rewriting or relaxed grading. Base-clear and residual-clear comparisons; history differs after first turn by design. Not independent, no Android inference or neural parameter update.")
     (out/"report.json").write_text(json.dumps(report,indent=2,allow_nan=False)+"\n")
 if __name__=="__main__":
     p=argparse.ArgumentParser(description=__doc__)
