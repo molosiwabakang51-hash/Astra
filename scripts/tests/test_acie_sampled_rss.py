@@ -12,14 +12,18 @@ class SampledRSSTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             root=pathlib.Path(d);p=self.fake(root)
             with q.Sampler(123,proc=root,interval_ms=10) as s:
-                (p/"status").write_text("VmRSS: 45 kB\n")
+                (p/"status.tmp").write_text("VmRSS: 45 kB\n")
+                (p/"status.tmp").replace(p/"status")
             v=s.observation();self.assertEqual(v["status"],"sampled")
             self.assertEqual(v["observed_peak_rss_bytes"],45*1024)
             self.assertGreaterEqual(v["samples"],2)
     def test_pid_reuse_and_missing_data_fail_closed(self):
         with tempfile.TemporaryDirectory() as d:
             root=pathlib.Path(d);self.fake(root)
-            with q.Sampler(123,proc=root) as s:self.fake(root,start=8)
+            with q.Sampler(123,proc=root) as s:
+                p=root/"123"
+                (p/"stat.tmp").write_text("123 (server) S "+"0 "*18+"8 0\n")
+                (p/"stat.tmp").replace(p/"stat")
             self.assertIsNone(s.observation()["observed_peak_rss_bytes"])
             self.assertEqual(s.observation()["status"],"unavailable")
         with tempfile.TemporaryDirectory() as d:
