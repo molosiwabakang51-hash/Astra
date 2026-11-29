@@ -1,0 +1,79 @@
+name: Qwen3 learned terminal margin
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/qwen3-terminal-margin.yml'
+      - 'scripts/quality/qwen_terminal_margin.py'
+      - 'scripts/quality/train_qwen_terminal_margin.py'
+      - 'scripts/tests/test_qwen_terminal_margin.py'
+      - 'scripts/tests/test_qwen_rationale_budget.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: astra-terminal-margin-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  probe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    env:
+      HF_HUB_DISABLE_TELEMETRY: '1'
+      TOKENIZERS_PARALLELISM: 'false'
+      OMP_NUM_THREADS: '4'
+      MKL_NUM_THREADS: '4'
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Verify curriculum, independent oracles and matched supervision
+        run: |
+          python -m unittest discover -s scripts/tests -p test_qwen_terminal_margin.py -v
+          python -m unittest discover -s scripts/tests -p test_qwen_rationale_budget.py -v
+      - name: Install pinned CPU dependencies
+        run: |
+          python -m pip install --index-url https://download.pytorch.org/whl/cpu torch==2.7.1
+          python -m pip install transformers==4.52.4 peft==0.15.2 accelerate==1.7.0 huggingface-hub==0.32.4 safetensors==0.5.3 numpy==2.2.6
+          python -m pip check
+      - name: Execute actual terminal gradient tests
+        run: python -m unittest discover -s scripts/tests -p test_qwen_terminal_margin.py -v
+      - name: Download pinned completed neural checkpoints
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/46049366258" | python -c 'import json,sys; r=json.load(sys.stdin); assert r["head_sha"]=="660c30a6ef0b87d0e1e11f7ff7a84ab4f576a2bc" and r["status"]=="completed" and r["conclusion"]=="failure" and r["path"].split("@")[0]==".github/workflows/qwen3-rationale-transfer.yml"'
+          gh run download 46049366258 --repo "$GITHUB_REPOSITORY" --name qwen3-rationale-resume-checkpoints --dir recovered
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/46203586937" | python -c 'import json,sys; r=json.load(sys.stdin); assert r["head_sha"]=="5836c44cd443cf60bc25f54e82ac7f3dd4460461" and r["conclusion"]=="success"'
+          gh run download 46203586937 --repo "$GITHUB_REPOSITORY" --name qwen3-frozen-layer-residual-trained --dir learned
+          gh run download 46203586937 --repo "$GITHUB_REPOSITORY" --name qwen3-frozen-layer-residual-results --dir learned-archive
+      - name: Train matched learned-residual terminal objectives
+        timeout-minutes: 165
+        run: |
+          python scripts/quality/train_qwen_terminal_margin.py evaluation/terminal-margin recovered learned learned-archive
+          python -c 'import json; r=json.load(open("evaluation/terminal-margin/report.json")); print(json.dumps({"source":r["source_summary"],"adapters":{k:v["summary"] for k,v in r["adapters"].items()},"paired":r["paired_margin_vs_sft"],"live":r["live_margin_vs_sft"]},indent=2))' >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: qwen3-terminal-margin-checkpoints
+          path: evaluation/terminal-margin/resume/
+          if-no-files-found: warn
+          retention-days: 14
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: qwen3-terminal-margin-trained
+          path: |
+            evaluation/terminal-margin/trained/
+            evaluation/terminal-margin/training.json
+          if-no-files-found: warn
+          retention-days: 14
+      - uses: actions/upload-artifact@v6
+        with:
+          name: qwen3-terminal-margin-results
+          path: evaluation/terminal-margin/report.json
+          if-no-files-found: error
+          retention-days: 14
