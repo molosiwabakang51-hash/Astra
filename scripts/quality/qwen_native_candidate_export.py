@@ -69,10 +69,10 @@ def validate_bytes(raw,expected,reference,source=None,preserve=None):
     return dict(tensor_count=len(actual),parameter_count=sum(len(x)//4 for x in actual.values()),
         bitwise_equal=True,gguf_sha256=hashlib.sha256(raw).hexdigest(),gguf_bytes=len(raw))
 
-def convert(name,root,out,local,upstream,original):
+def convert(name,root,out,local,upstream,original,*,pins=None,preserve_original=False):
     import numpy as np
     from safetensors.numpy import load_file
-    rel,raw_sha,param_sha,layers=PINS[name]
+    rel,raw_sha,param_sha,layers=(PINS if pins is None else pins)[name]
     weights=root/rel/"adapter_model.safetensors"
     if not weights.is_file() or weights.stat().st_size>8*1024*1024 or file_digest(weights)!=raw_sha:raise ValueError("Unpinned weights")
     state=load_file(str(weights));expected=expected_tensors(layers)
@@ -97,6 +97,6 @@ def convert(name,root,out,local,upstream,original):
     subprocess.run([sys.executable,str(upstream/"convert_lora_to_gguf.py"),"--base",str(local),
         "--outfile",str(gguf),"--outtype","f32",str(peft)],check=True,timeout=300)
     _,orig=original_parse(original.read_bytes())
-    preserve=(lambda k:True) if name=="residual" else (lambda k:".attn_v." in k) if name=="query" else None
+    preserve=(lambda k:True) if name=="residual" or preserve_original else (lambda k:".attn_v." in k) if name=="query" else None
     evidence=validate_bytes(gguf.read_bytes(),expected,ref,orig,preserve)
     return gguf,dict(evidence,source_parameter_sha256=param_sha,source_file_sha256=raw_sha,layers=list(layers))
