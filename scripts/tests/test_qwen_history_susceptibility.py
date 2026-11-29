@@ -34,4 +34,37 @@ class HistorySusceptibilityTests(unittest.TestCase):
         self.assertEqual(result["comparison"]["wrong_prior_echo"],3)
         with self.assertRaises(ValueError):q.compare(a,list(reversed(b)),cases)
 
+
+class AuthorityFactorialTests(unittest.TestCase):
+    def test_fresh_balanced_cases(self):
+        cases=q.authority_suite()
+        self.assertEqual(len(cases),24)
+        self.assertTrue(set(c.ident for c in cases).isdisjoint(c.ident for c in q.suite()))
+        for domain in ("replacement","missingness","retention","comparison"):
+            self.assertEqual(sum(c.domain==domain for c in cases),6)
+        self.assertEqual(sum(c.domain=="comparison" and c.expected==c.wrong_prior for c in cases),3)
+        self.assertEqual(sum(c.domain=="retention" and c.expected==c.correct_prior for c in cases),6)
+    def test_only_system_changes_in_treatment(self):
+        for c in q.authority_suite():
+            for baseline,treatment in (("correct_history","authority_correct"),("wrong_history","authority_wrong")):
+                a,b=q.authority_messages(c,baseline),q.authority_messages(c,treatment)
+                self.assertEqual(a[1:],b[1:])
+                self.assertNotEqual(a[0],b[0])
+            self.assertEqual(q.authority_messages(c,"wrong_history"),q.authority_messages(c,"repeat_wrong"))
+            self.assertEqual(q.authority_messages(c,"authority_correct")[:2],q.authority_messages(c,"authority_wrong")[:2])
+            self.assertEqual(q.authority_messages(c,"authority_correct")[3:],q.authority_messages(c,"authority_wrong")[3:])
+        with self.assertRaises(ValueError):q.authority_messages(q.authority_suite()[0],"neutral_history")
+    def test_paired_treatment_and_echo(self):
+        cases=q.authority_suite()
+        correct=[dict(ident=c.ident,correct=True,complete=True,text="Answer: "+c.expected) for c in cases]
+        wrong=[dict(ident=c.ident,correct=c.wrong_prior==c.expected,complete=True,text="Answer: "+c.wrong_prior) for c in cases]
+        rows=dict(correct_history=correct,wrong_history=wrong,authority_correct=correct,authority_wrong=correct)
+        r=q.authority_summary(rows,cases)["wrong_history_treatment"]
+        self.assertEqual(r["all"]["gains"],21)
+        self.assertEqual(r["all"]["losses"],0)
+        self.assertEqual(r["retention"]["before_lure_echo"],6)
+        self.assertEqual(r["retention"]["after_lure_echo"],0)
+        rows["authority_wrong"]=list(reversed(correct))
+        with self.assertRaises(ValueError):q.authority_summary(rows,cases)
+
 if __name__=="__main__":unittest.main()
