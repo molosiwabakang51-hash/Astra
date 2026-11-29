@@ -45,3 +45,21 @@ def diagnostics(rows):
     return dict(attempted=len(observed),literal_placeholder=sum(bool(re.search(r"(?i)Answer:\s*VALUE\b",t["text"])) for t in observed),
         repeated_answer_marker=sum(len(re.findall(r"(?i)Answer\s*:",t["text"]))>1 for t in observed),
         token_limit=sum(t["stop"]=="limit" for t in observed))
+
+def stable_dialogues(rows):
+    return [dict(r,turns=[{k:v for k,v in t.items() if k!="elapsed_ms"} for t in r["turns"]]) for r in rows]
+
+def compare_replays(a,b):
+    """Do not silently discard changed fields; identify exact drift by turn."""
+    aa,bb=stable_dialogues(a),stable_dialogues(b)
+    def identity(r):
+        return (r["ident"],r["form"],r["domain"],[t["expected"] for t in r["turns"]])
+    if [identity(r) for r in aa]!=[identity(r) for r in bb]:
+        raise ValueError("Unmatched replay identities")
+    changes=[]
+    for x,y in zip(aa,bb,strict=True):
+        for u,v in zip(x["turns"],y["turns"],strict=True):
+            if u!=v:
+                fields=sorted(k for k in set(u)|set(v) if u.get(k)!=v.get(k) or (k in u)!=(k in v))
+                changes.append(dict(ident=x["ident"],form=x["form"],turn=u["turn"],fields=fields))
+    return dict(exact=aa==bb,changed_turns=changes)
