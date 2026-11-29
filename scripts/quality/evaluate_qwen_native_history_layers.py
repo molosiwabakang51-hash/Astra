@@ -18,6 +18,8 @@ import run_qwen_profile_comparison as native
 
 REPORT_SHA="957294950a45d8e257447f85282f92209b4603988e9931f80b9d43bfcbb95825"
 ARMS=("base","full","early_only","late_only","repeat_base")
+MASK_SHA={"early_only":"21a3868f3446669ae06f2ca6bc55773b2bd3256f32f0b08fb7524df46dac0d43",
+          "late_only":"5fd44eaab7efe68ebae8b9abe0715c35c23670da7414cc2b030a3682915d9da6"}
 
 def masked(raw,keep):
     """Preserve exact header and every retained factor; zero only disabled B."""
@@ -58,6 +60,7 @@ def run(out,archive,binary):
     paths={"full":full};evidence={"full":dict(sha256=file_digest(full))}
     for name,keep in (("early_only",tuple(range(20,24))),("late_only",tuple(range(24,28)))):
         buf,evidence[name]=masked(raw,keep)
+        if evidence[name]["sha256"]!=MASK_SHA[name]:raise ValueError("Unexpected independently verified mask digest")
         paths[name]=out/(name+".f32.gguf")
         paths[name].write_bytes(buf)
     (out/"masks.json").write_text(json.dumps(evidence,indent=2)+"\n")
@@ -80,6 +83,9 @@ def run(out,archive,binary):
     mi=[dict(ident=str(i),domain=e.domain,expected=e.answer,prompt_sha256=prompt_hash(pr)) for (i,e),pr in zip(chosen,mp)]
     for rows,archived in ((ci,old["base"]["semantic"]),(ki,old["base"]["knowledge"]),(mi,old["base"]["math"])):
         verify_identities(rows,archived)
+    for arm in ("correct_history","wrong_history"):
+        identities=[dict(ident=c.ident,domain=c.domain,expected=c.expected,prompt_sha256=prompt_hash(tokenize(history.messages(c,arm)))) for c in history.suite()]
+        verify_identities(identities,old["base"][arm])
     opener=urllib.request.build_opener(urllib.request.ProxyHandler({}))
     def request(path,payload=None,timeout=180):
         if path not in ("/health","/lora-adapters","/completion"):raise ValueError("Unsupported endpoint")
@@ -167,7 +173,10 @@ def run(out,archive,binary):
             and all(paired["knowledge"][k]["lost"]==0 for k in ("strict","content"))
             and all(summary(b)[k]["complete"]>=summary(a)[k]["complete"] for k in a))
         return paired
+    def archive_replay(current,archived):
+        return {k:(policy.compare_replays(archived[k],current[k]) if k=="live" else dict(exact=stable(current[k])==stable(archived[k]),different=sum(x!=y for x,y in zip(stable(current[k]),stable(archived[k]),strict=True)))) for k in current}
     report=dict(status="COMPLETE_NATIVE_LAYER_ABLATION",masks=evidence,base=source,candidates=candidates,
+        archived_replay={"base":archive_replay(source,old["base"]),"full":archive_replay(candidates["full"],old["candidates"]["clean_history"])},
         summaries={n:summary(v) for n,v in dict(base=source,**candidates).items()},
         comparisons_to_base={n:comparison(source,v) for n,v in candidates.items()},
         comparisons_to_full={n:comparison(candidates["full"],v) for n,v in candidates.items() if n!="full"},
