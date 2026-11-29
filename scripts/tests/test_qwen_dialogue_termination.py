@@ -31,4 +31,13 @@ class DialogueTerminationTests(unittest.TestCase):
         self.assertEqual(rows[0]["text"],"Answer: 7Answer: 7")
         self.assertFalse(rows[0]["complete"]);self.assertFalse(rows[1]["attempted"])
         self.assertEqual(q.diagnostics([dict(turns=rows)])["repeated_answer_marker"],1)
+    def test_archived_replay_drift(self):
+        a=[dict(ident="x",form=0,domain="d",turns=[dict(turn=0,expected="7",text="7",elapsed_ms=1)])]
+        b=[dict(a[0],turns=[dict(a[0]["turns"][0],elapsed_ms=2)])]
+        self.assertTrue(q.compare_replays(a,b)["exact"])
+        b[0]["turns"][0]["text"]="8"
+        self.assertEqual(q.compare_replays(a,b)["changed_turns"][0]["fields"],["text"])
+        self.assertFalse(q.compare_replays(a,b)["exact"])
+        b[0]["turns"][0]["expected"]="8"
+        with self.assertRaises(ValueError):q.compare_replays(a,b)
 if __name__=="__main__":unittest.main()
