@@ -63,6 +63,8 @@ jobs:
           name: qwen3-native-dialogue-termination-results
           path: |
             evaluation/native-dialogue-termination/report.json
+            evaluation/native-dialogue-termination/partial.json
+            evaluation/native-dialogue-termination/reproduction.json
             evaluation/native-dialogue-termination/*.native.log
           if-no-files-found: warn
           retention-days: 14
