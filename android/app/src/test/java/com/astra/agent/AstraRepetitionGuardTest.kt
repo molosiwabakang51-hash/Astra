@@ -2,6 +2,11 @@ package com.astra.agent
 
 import org.junit.Assert.*
 import org.junit.Test
+import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import java.util.concurrent.atomic.AtomicBoolean
 
 class AstraRepetitionGuardTest {
     @Test fun detectsExactLoopsAcrossArbitraryChunkBoundaries() {
@@ -36,6 +41,39 @@ class AstraRepetitionGuardTest {
             AstraResponseRetry.Message("You", "Why?"),
             AstraResponseRetry.Message("Astra", AstraInterruptedReply.REPETITIVE_REPLY)
         ), false))
+    }
+    @Test fun flowUnwindsBeforeExclusiveOwnerIsReleased() = runBlocking {
+        repeat(20) {
+            val guard = AstraRepetitionGuard()
+            val lock = Mutex()
+            val unwound = AtomicBoolean(false)
+            val abort = AtomicBoolean(false)
+            var caught = false
+            lock.withLock {
+                try {
+                    withTimeoutOrNull(2_000) {
+                        flow {
+                            try {
+                                repeat(4) { emit("Result=25;") }
+                                awaitCancellation()
+                            } finally { unwound.set(true) }
+                        }.flowOn(Dispatchers.Default).collect {
+                            if (guard.accept(it)) {
+                                abort.set(true)
+                                throw AstraRepetitionGuard.Detected()
+                            }
+                        }
+                    }
+                } catch (e: AstraRepetitionGuard.Detected) {
+                    assertTrue(unwound.get())
+                    assertTrue(abort.get())
+                    assertTrue(lock.isLocked)
+                    caught = true
+                }
+                assertTrue(caught)
+            }
+            assertFalse(lock.isLocked)
+        }
     }
     @Test fun intentionalRepetitionIsAKnownFalsePositiveRisk() {
         assertTrue(AstraRepetitionGuard().accept("hello world ".repeat(4)))
