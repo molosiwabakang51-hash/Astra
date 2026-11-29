@@ -85,7 +85,9 @@ def convert(name,root,out,local,upstream,original):
     h=hashlib.sha256()
     for k in sorted(canonical):h.update(k.encode());h.update(canonical[k])
     if h.hexdigest()!=param_sha:raise ValueError("Wrong parameter digest")
-    peft=out/name;peft.mkdir()
+    # Pinned llama.cpp converter derives general.name from the leaf directory.
+    # Keep the original verified metadata value Peft for every candidate.
+    peft=out/name/"peft";peft.mkdir(parents=True)
     shutil.copyfile(weights,peft/"adapter_model.safetensors")
     (peft/"adapter_config.json").write_text(json.dumps(dict(peft_type="LORA",task_type="CAUSAL_LM",
         base_model_name_or_path=MODEL,r=8,lora_alpha=16,lora_dropout=0.,bias="none",
