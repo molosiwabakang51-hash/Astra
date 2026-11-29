@@ -106,7 +106,7 @@ def execute_case(request,case,turns,p,context,scale):
         elapsed_ms=round((time.monotonic()-start)*1000),native_generated=bool(outputs),assisted=False,
         expected_turns=len(turns),completed_turns=sum(x["stop"]=="eos" and not x["truncated"] and bool(x["text"].strip()) for x in outputs))
 
-def run(manifest,expected,form,route,private,policy_path,model,binary,adapter,out):
+def run(manifest,expected,form,route,private,policy_path,model,binary,adapter,out,*,sample_rss=False):
     require(form in ("A","B") and route in ROUTES,"unsupported execution route")
     require(matches(HEX,expected) and manifest_digest(manifest)==expected,"external commitment mismatch")
     configs,planned=index_manifest(manifest);c=configs[route]
@@ -115,12 +115,16 @@ def run(manifest,expected,form,route,private,policy_path,model,binary,adapter,ou
     else:require(adapter is None,"unmodified route must not load adapter")
     p=read_json(policy_path);require(policy_ok(p,c["context_tokens"]),"invalid frozen policy")
     cases=private_plan(private,planned[form,route])
-    return _execute_committed(cases,p,c,expected,form,route,policy_path,model,binary,adapter,out)
+    return _execute_committed(cases,p,c,expected,form,route,policy_path,model,binary,adapter,out,sample_rss=sample_rss)
 
-def _execute_committed(cases,p,c,expected,form,route,policy_path,model,binary,adapter,out):
+def _execute_committed(cases,p,c,expected,form,route,policy_path,model,binary,adapter,out,*,sample_rss=False):
     """Shared native execution core; only run() enforces the full private manifest."""
     # Keep sensitive outputs local and never overwrite. Reviewer must run on
     # an isolated host; --offline and loopback do not prove airplane mode.
+    require(type(sample_rss) is bool,"invalid RSS observation option")
+    if sample_rss:
+        require(Path("/proc/self/status").is_file(),"Linux procfs required for RSS observation")
+        from acie_sampled_rss import Sampler,bind_observation
     out.mkdir(parents=True,exist_ok=False,mode=0o700)
     api_key=secrets.token_urlsafe(32)
     # Reject redirects; private prompt data must stay on this exact endpoint.
@@ -163,15 +167,31 @@ def _execute_committed(cases,p,c,expected,form,route,policy_path,model,binary,ad
         # One private JSON line per attempted case, flushed for interruption
         # recovery. Never use this file as a reviewed record automatically.
         fd=os.open(out/"private-transcripts.jsonl",os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600)
-        with os.fdopen(fd,"w",encoding="utf-8") as f:
+        from contextlib import ExitStack
+        with ExitStack() as stack:
+            f=stack.enter_context(os.fdopen(fd,"wb"))
+            resource=None
+            if sample_rss:
+                resource=stack.enter_context(os.fdopen(os.open(out/"sampled-rss.jsonl",os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600),"w",encoding="utf-8"))
             for case,turns in cases:
-                row=execute_case(request,case,turns,p,c["context_tokens"],scale)
-                f.write(json.dumps(row,ensure_ascii=False,allow_nan=False)+"\n");f.flush()
+                if resource is not None:
+                    with Sampler(process.pid) as sampler:
+                        row=execute_case(request,case,turns,p,c["context_tokens"],scale)
+                else:
+                    row=execute_case(request,case,turns,p,c["context_tokens"],scale)
+                line=(json.dumps(row,ensure_ascii=False,allow_nan=False)+"\n").encode("utf-8")
+                f.write(line);f.flush()
+                if resource is not None:
+                    resource.write(json.dumps(bind_observation(case,line,sampler.observation()),allow_nan=False)+"\n")
+                    resource.flush()
         require(file_sha(model)==c["base_sha256"] and file_sha(binary)==c["runtime_sha256"] and file_sha(policy_path)==c["policy_sha256"],"frozen files changed")
         if adapter is not None:require(file_sha(adapter)==c["adapter_sha256"],"adapter changed")
         meta=dict(status="UNREVIEWED_NATIVE_OUTPUTS",route=route,form=form,configuration=c,freeze_sha256=expected,
             attempts=len(cases),transcript_sha256=file_sha(out/"private-transcripts.jsonl"),independent_rating=None,
             peak_ram_bytes=None,resource_note="Reviewer must collect per-case peak RAM and verify isolation. No automatic credits.")
+        if sample_rss:
+            meta["sampled_rss_sha256"]=file_sha(out/"sampled-rss.jsonl")
+            meta["resource_note"]="Optional single-process sampled RSS lower bounds, bound to transcript lines; reviewer must verify per-case peak RAM and isolation. Not exact peak or physical Android evidence."
         fd=os.open(out/"execution.json",os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600)
         with os.fdopen(fd,"w",encoding="utf-8") as f:json.dump(meta,f,indent=2)
     finally:
@@ -187,6 +207,7 @@ def main():
     a.add_argument("--form",choices=("A","B"),required=True)
     a.add_argument("--route",choices=ROUTES,required=True)
     a.add_argument("--adapter",type=Path)
+    a.add_argument("--sample-rss",action="store_true",help="Optional local Linux sampled native RSS lower bounds; no automatic rating.")
     p=a.parse_args()
-    run(read_json(p.manifest),p.expected_freeze_sha256,p.form,p.route,p.private,p.policy,p.model,p.binary,p.adapter,p.output)
+    run(read_json(p.manifest),p.expected_freeze_sha256,p.form,p.route,p.private,p.policy,p.model,p.binary,p.adapter,p.output,sample_rss=p.sample_rss)
 if __name__=="__main__":main()

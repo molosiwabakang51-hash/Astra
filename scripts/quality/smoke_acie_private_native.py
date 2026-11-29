@@ -39,7 +39,7 @@ def run(out,model,binary,export):
         commitment=manifest_digest(dict(public_smoke=True,route=route,cases=list(cases.values()),configuration=cfg))
         dest=out/route
         _execute_committed(selected,p,cfg,commitment,"A",route,policy,model,binary,
-            None if route=="unmodified" else gguf,dest)
+            None if route=="unmodified" else gguf,dest,sample_rss=True)
         rows=[json.loads(line) for line in (dest/"private-transcripts.jsonl").read_text().splitlines()]
         require(len(rows)==2,"missing smoke attempts")
         require(all(r["outcome"]=="complete" and r["native_generated"] and not r["assisted"] for r in rows),
@@ -47,11 +47,17 @@ def run(out,model,binary,export):
         require([r["completed_turns"] for r in rows]==[1,2],"multiturn smoke failure")
         meta=json.loads((dest/"execution.json").read_text())
         require(meta["independent_rating"] is None and meta["transcript_sha256"]==file_sha(dest/"private-transcripts.jsonl"),"invalid evidence boundary")
-        results[route]=dict(cases=2,completed_turns=3,generated_tokens=sum(x["tokens"] for row in rows for x in row["outputs"]),
+        raw_lines=(dest/"private-transcripts.jsonl").read_bytes().splitlines(keepends=True)
+        observations=[json.loads(line) for line in (dest/"sampled-rss.jsonl").read_text().splitlines()]
+        require(meta["sampled_rss_sha256"]==file_sha(dest/"sampled-rss.jsonl") and len(observations)==len(raw_lines)==2,"missing resource sidecar")
+        for row,line,obs in zip(rows,raw_lines,observations,strict=True):
+            require(obs["variant_id"]==row["variant_id"] and obs["line_sha256"]==hashlib.sha256(line).hexdigest(),"resource evidence mismatch")
+            require(obs["status"]=="sampled" and obs["samples"]>=2 and obs["observed_peak_rss_bytes"]>0,"missing sampled RSS")
+        results[route]=dict(sampled_rss_observations=observations,sampled_rss_sha256=meta["sampled_rss_sha256"],cases=2,completed_turns=3,generated_tokens=sum(x["tokens"] for row in rows for x in row["outputs"]),
             total_elapsed_ms=sum(row["elapsed_ms"] for row in rows),transcript_sha256=meta["transcript_sha256"],
             configuration=cfg)
     report=dict(status="COMPLETE_PUBLIC_NATIVE_EXECUTION_SMOKE",routes=results,independent_rating=None,production_approved=False,
-        scope="Two public synthetic cases per route; real native execution and multi-turn transport, not correctness grading, private assessment or Android.")
+        scope="Two public synthetic cases per route; real native execution and multi-turn transport, not correctness grading, private assessment or Android. RSS observations are single-server sampled lower bounds only.")
     (out/"smoke-report.json").write_text(json.dumps(report,indent=2,allow_nan=False)+"\n")
 
 if __name__=="__main__":
