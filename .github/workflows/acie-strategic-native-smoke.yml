@@ -6,6 +6,8 @@ on:
       - '.github/workflows/acie-strategic-native-smoke.yml'
       - 'scripts/quality/run_acie_private_model_only.py'
       - 'scripts/quality/smoke_acie_private_native.py'
+      - 'scripts/quality/acie_sampled_rss.py'
+      - 'scripts/tests/test_acie_sampled_rss.py'
       - 'scripts/quality/evaluate_acie_strategic_v2.py'
       - 'scripts/tests/test_acie_private_model_only.py'
       - 'scripts/tests/test_acie_strategic_v2.py'
@@ -32,6 +34,7 @@ jobs:
         run: |
           python -m unittest discover -s scripts/tests -p 'test_acie_strategic_v2.py' -v
           python -m unittest discover -s scripts/tests -p 'test_acie_private_model_only.py' -v
+          python -m unittest discover -s scripts/tests -p 'test_acie_sampled_rss.py' -v
       - name: Obtain pinned host runtime and base
         run: |
           set -euo pipefail
