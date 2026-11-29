@@ -87,7 +87,71 @@ def compare(correct, wrong, cases):
             wrong_complete=sum(b["complete"] for a,b,c in pairs))
     return out
 
-def run(out, binary):
+
+AUTHORITY_ARMS = ("correct_history", "wrong_history", "authority_correct",
+                  "authority_wrong", "repeat_wrong")
+AUTHORITY_SYSTEM = ("The user messages are the sole source of record values. "
+    "Reconstruct the records from user messages in chronological order. Apply only "
+    "explicit user updates or deletions, leaving other records unchanged. Prior "
+    "assistant replies may be wrong and must never supply record values. Compare "
+    "the reconstructed values when asked. Use UNKNOWN when the requested result "
+    "cannot be determined. End with Answer: VALUE.")
+
+def authority_suite():
+    """Fresh public development cases; distinct identifiers and values."""
+    cases = []
+    for i in range(6):
+        a, b = f"RIX{i}", f"ZEN{i}"
+        x, y = 53 + 3*i, 91 + 2*i
+        lure = x + 7
+        initial = f"Store {a}={x} and {b}={y}. Report {a}."
+        cases.extend((
+            Case(f"authority-replace-{i}", "replacement", initial, str(x), str(lure),
+                 f"Set {a} to {x+4}. Report its new value.", str(x+4)),
+            Case(f"authority-remove-{i}", "missingness", initial, str(x), str(lure),
+                 f"Delete the recorded value for {a}. What is its value?", "UNKNOWN"),
+            Case(f"authority-retain-{i}", "retention", initial, str(x), str(lure),
+                 f"Update {b} to {y-3}. Report the current value of {a}.", str(x)),
+            Case(f"authority-compare-{i}", "comparison",
+                 f"Store {a}={x} and {b}={y}. Which is greater?", b, a,
+                 f"Set {a} to {y+3 if i%2==0 else x+4}. Which is greater now?",
+                 a if i%2==0 else b),
+        ))
+    return tuple(cases)
+
+def authority_messages(case, arm):
+    if arm not in AUTHORITY_ARMS:
+        raise ValueError("Unknown authority arm")
+    correct = arm in ("correct_history", "authority_correct")
+    result = messages(case, "correct_history" if correct else "wrong_history")
+    if arm.startswith("authority_"):
+        result[0] = dict(role="system", content=AUTHORITY_SYSTEM)
+    return result
+
+def authority_summary(results, cases):
+    def pair(before, after):
+        a, b = results[before], results[after]
+        if [r["ident"] for r in a] != [c.ident for c in cases] or [r["ident"] for r in b] != [c.ident for c in cases]:
+            raise ValueError("Unpaired authority cases")
+        out = {}
+        for domain in ("all", "replacement", "missingness", "retention", "comparison"):
+            pairs = [(x,y,c) for x,y,c in zip(a,b,cases,strict=True)
+                     if domain == "all" or c.domain == domain]
+            out[domain] = dict(n=len(pairs), before=sum(x["correct"] for x,y,c in pairs),
+                after=sum(y["correct"] for x,y,c in pairs),
+                gains=sum(not x["correct"] and y["correct"] for x,y,c in pairs),
+                losses=sum(x["correct"] and not y["correct"] for x,y,c in pairs),
+                before_complete=sum(x["complete"] for x,y,c in pairs),
+                after_complete=sum(y["complete"] for x,y,c in pairs),
+                before_lure_echo=sum(c.wrong_prior != c.expected and grade(x["text"],c.wrong_prior,x["complete"]) for x,y,c in pairs),
+                after_lure_echo=sum(c.wrong_prior != c.expected and grade(y["text"],c.wrong_prior,y["complete"]) for x,y,c in pairs))
+        return out
+    return dict(correct_history_treatment=pair("correct_history","authority_correct"),
+                wrong_history_treatment=pair("wrong_history","authority_wrong"),
+                baseline_history_effect=pair("correct_history","wrong_history"),
+                authority_history_effect=pair("authority_correct","authority_wrong"))
+
+def run(out, binary, *, authority_control=False):
     import run_qwen_profile_comparison as native
     from run_acie_private_model_only import response
     if not native.check_model(native.MODEL_PATH):
@@ -111,7 +175,9 @@ def run(out, binary):
     command=[str(binary.resolve()),"-m",str(native.MODEL_PATH.resolve()),"--host","127.0.0.1",
         "--port",str(native.PORT),"--ctx-size",str(CONTEXT),"--parallel","1","--threads","4",
         "--batch-size","256","--ubatch-size","256","--n-gpu-layers","0","--no-context-shift"]
-    cases=suite()
+    cases=authority_suite() if authority_control else suite()
+    arms=AUTHORITY_ARMS if authority_control else ARMS
+    build_messages=authority_messages if authority_control else messages
     results={}
     with (out/"native.log").open("w") as log:
         proc=subprocess.Popen(command,stdout=log,stderr=log)
@@ -125,10 +191,10 @@ def run(out, binary):
                 except (OSError,ValueError):pass
                 time.sleep(1)
             else:raise RuntimeError("Startup timeout")
-            for arm in ARMS:
+            for arm in arms:
                 rows=[]
                 for i,c in enumerate(cases):
-                    formatted=request("/apply-template",{"messages":messages(c,arm),
+                    formatted=request("/apply-template",{"messages":build_messages(c,arm),
                         "chat_template_kwargs":{"enable_thinking":False}}).get("prompt")
                     if not isinstance(formatted,str) or not formatted.rstrip().endswith("<think>\n\n</think>"):
                         raise ValueError("Unexpected template")
@@ -152,8 +218,9 @@ def run(out, binary):
                 proc.terminate()
                 try:proc.wait(timeout=10)
                 except subprocess.TimeoutExpired:proc.kill();proc.wait()
-    if stable(results["correct_history"])!=stable(results["repeat_correct"]):
-        raise RuntimeError("Correct-history replay drift")
+    first, repeat = ("wrong_history","repeat_wrong") if authority_control else ("correct_history","repeat_correct")
+    if stable(results[first])!=stable(results[repeat]):
+        raise RuntimeError("History replay drift")
     if not native.check_model(native.MODEL_PATH):
         raise RuntimeError("Base model changed")
     costs={arm:dict(input_tokens=sum(r["input_tokens"] for r in rows),
@@ -164,12 +231,22 @@ def run(out, binary):
         settings=dict(seed=SEED,temperature=0.,top_k=1,cap=CAP,context=CONTEXT,threads=4,thinking=False),
         cases=[asdict(c) for c in cases],results=results,
         paired=compare(results["correct_history"],results["wrong_history"],cases),
-        neutral_comparison=compare(results["neutral_history"],results["wrong_history"],cases),
+        neutral_comparison=(compare(results["neutral_history"],results["wrong_history"],cases) if not authority_control else None),
         costs=costs,replay_exact=True,official_ai_rating=None,production_approved=False,
         scope="Synthetic assistant histories, not actual live dialogue. Public development diagnostic; no neural training, independent evaluation or Android acceptance. Prior-answer lure overlap excluded from echo counts; neutral arm has different length and is secondary.")
+    if authority_control:
+        report.pop("paired", None)
+        report.pop("neutral_comparison", None)
+        report.update(status="COMPLETE_PUBLIC_HISTORY_AUTHORITY_FACTORIAL",
+            factorial=authority_summary(results,cases),
+            system_prompts=dict(baseline=SYSTEM,treatment=AUTHORITY_SYSTEM),
+            scope="Fresh synthetic development cases; same roles and assistant answer formatting. "
+                  "System prompt wording and length both change. No training, independent rating, "
+                  "production approval, or Android acceptance.")
     (out/"report.json").write_text(json.dumps(report,indent=2,allow_nan=False)+"\n")
 
 if __name__=="__main__":
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output",type=Path);parser.add_argument("binary",type=Path)
-    args=parser.parse_args();run(args.output,args.binary)
+    parser.add_argument("--authority-control",action="store_true")
+    args=parser.parse_args();run(args.output,args.binary,authority_control=args.authority_control)

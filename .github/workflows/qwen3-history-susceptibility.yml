@@ -36,10 +36,23 @@ jobs:
         run: |
           python scripts/quality/qwen_history_susceptibility.py evaluation/history-susceptibility cpu-build/bin/llama-server
           python -c 'import json; r=json.load(open("evaluation/history-susceptibility/report.json")); print(json.dumps({k:r[k] for k in ("paired","neutral_comparison","costs","replay_exact")},indent=2))' >> "$GITHUB_STEP_SUMMARY"
+      - name: Evaluate fresh matched history-authority factorial
+        timeout-minutes: 15
+        run: |
+          python scripts/quality/qwen_history_susceptibility.py evaluation/history-authority cpu-build/bin/llama-server --authority-control
+          python -c 'import json; r=json.load(open("evaluation/history-authority/report.json")); print(json.dumps({k:r[k] for k in ("factorial","costs","replay_exact")},indent=2))' | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v6
         if: always()
         with:
           name: qwen3-history-susceptibility-results
           path: evaluation/history-susceptibility/
+          if-no-files-found: warn
+          retention-days: 14
+
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: qwen3-history-authority-results
+          path: evaluation/history-authority/
           if-no-files-found: warn
           retention-days: 14
