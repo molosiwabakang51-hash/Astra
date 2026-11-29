@@ -17,6 +17,7 @@ import qwen_neural_rehearsal as rehearsal
 import qwen_frozen_layer_residual as residual
 import qwen_terminal_margin as terminal
 import qwen_noisy_history as noisy
+import qwen_noisy_recovery_artifact as recovery
 import qwen_live_context as live
 from qwen_weighted_budget import pinned_json
 RESIDUAL_RAW="7809c7f80fc51c899b05dc66c4447907c6a756fdb45c00a4ebac6012ad5df9ed"
@@ -32,7 +33,7 @@ CAP=256
 BATCH=4
 CANDIDATES={"clean_history":False,"noisy_history":True}
 
-def run(out,checkpoints,trained,archive):
+def run(out,checkpoints,trained,archive,recovered_training=None):
     import torch
     import transformers
     import peft
@@ -137,6 +138,19 @@ def run(out,checkpoints,trained,archive):
             source_sha256={n:file_digest(Path(__file__).resolve().parent/n) for n in
                 ("train_qwen_noisy_history.py","qwen_paraphrase_supervision.py","qwen_neural_rehearsal.py","qwen_frozen_layer_residual.py","qwen_terminal_margin.py","qwen_noisy_history.py","qwen_live_context.py","qwen_counterfactual_margin.py",
                  "qwen_cross_domain_transfer.py","qwen_answer_weighted.py","qwen_neural_resume.py")})
+        if recovered_training is not None:
+            path,record=recovery.recover(recovered_training,name,identity)
+            restored=load_file(str(path),device="cpu")
+            residual.verify_preserved(source,restored)
+            if state_digest(restored)!=record["final_parameter_sha256"]:
+                raise RuntimeError("Recovered tensor digest mismatch")
+            set_peft_model_state_dict(model,restored,adapter_name=name)
+            if state_digest(get_peft_model_state_dict(model,adapter_name=name))!=record["final_parameter_sha256"]:
+                raise RuntimeError("Recovered tensors changed on load")
+            training[name]=record
+            optimizer.zero_grad(set_to_none=True)
+            del optimizer
+            continue
         for step,(ids,prefix,mask) in enumerate(encoded,1):
             optimizer.zero_grad(set_to_none=True)
             loss,sft_value,aux,margin=terminal.objective(model,ids,prefix,mask,tok.eos_token_id,True)
@@ -290,15 +304,24 @@ def run(out,checkpoints,trained,archive):
         model.set_adapter(name)
         return dict(semantic=evaluate(),math=evaluate_math(),knowledge=evaluate_knowledge(),live=evaluate_live(live.suite()),fresh=evaluate_live(noisy.fresh_suite()))
     original=all_evals("learned_source")
+    (out/"source.partial.json").write_text(json.dumps(original,indent=2,allow_nan=False)+"\n")
     stable=lambda rows:[{k:v for k,v in r.items() if k!="batch_elapsed_ms"} for r in rows]
     archived=old["adapters"]["with_margin"]
+    archive_replay={}
     for k,ref in (("semantic",archived["rows"]),("math",archived["math_rows"]),("knowledge",archived["knowledge_rows"])):
-        if stable(original[k])!=stable(ref):raise RuntimeError("Archived learned residual not reproduced: "+k)
+        keys=("ident","domain","expected","prompt_sha256")+(("form",) if k=="semantic" else ())
+        archive_replay[k]=recovery.compare_rows(original[k],ref,keys=keys,timing=("batch_elapsed_ms",))
     stable_live=lambda rows:[dict(r,turns=[{k:v for k,v in t.items() if k!="elapsed_ms"} for t in r["turns"]]) for r in rows]
-    if stable_live(original["live"])!=stable_live(archived["live_rows"]):raise RuntimeError("Archived live source not reproduced")
+    archive_replay["live"]=recovery.compare_rows(stable_live(original["live"]),stable_live(archived["live_rows"]),
+        keys=("ident","form","domain"),timing=())
+    archived_exact=all(v["exact"] for v in archive_replay.values())
+    (out/"archive-replay.json").write_text(json.dumps(archive_replay,indent=2,allow_nan=False)+"\n")
+    if not archived_exact and recovered_training is None:
+        raise RuntimeError("Archived learned residual not reproduced; exact drift retained")
     results={}
     for name in CANDIDATES:
         rr=all_evals(name)
+        (out/(name+".partial.json")).write_text(json.dumps(rr,indent=2,allow_nan=False)+"\n")
         results[name]=dict(rows=rr["semantic"],summary=probe.summarize(rr["semantic"],probes),
             paired_vs_source=probe.paired(original["semantic"],rr["semantic"]),training=training[name],
             math_rows=rr["math"],math_summary=math_summary(rr["math"]),
@@ -309,11 +332,14 @@ def run(out,checkpoints,trained,archive):
         if state_digest(get_peft_model_state_dict(model,adapter_name=name))!=training[name]["final_parameter_sha256"]:
             raise RuntimeError("Evaluation changed weights")
     repeat=all_evals("learned_source")
+    (out/"repeat-source.partial.json").write_text(json.dumps(repeat,indent=2,allow_nan=False)+"\n")
     stable_live=lambda rows:[dict(r,turns=[{k:v for k,v in t.items() if k!="elapsed_ms"} for t in r["turns"]]) for r in rows]
     if any(stable(original[k])!=stable(repeat[k]) for k in ("semantic","math","knowledge")) or any(stable_live(original[k])!=stable_live(repeat[k]) for k in ("live","fresh")) or state_digest(get_peft_model_state_dict(model,adapter_name="learned_source"))!=RESIDUAL_PARAMS:
         raise RuntimeError("Learned starting adapter changed")
-    report=dict(status="COMPLETE_NOISY_HISTORY_RECOVERY",model=MODEL,revision=REVISION,base_weight_sha256=hashes,
-        source_parameter_sha256=RESIDUAL_PARAMS,source_reproduced=True,archived_source_reproduced=True,initial_logits_exact=True,
+    report=dict(status="COMPLETE_NOISY_HISTORY_RECOVERY" if archived_exact else "BLOCKED_ARCHIVE_REPLAY_DRIFT",
+        model=MODEL,revision=REVISION,base_weight_sha256=hashes,
+        recovered_training=recovered_training is not None,archive_replay=archive_replay,
+        source_parameter_sha256=RESIDUAL_PARAMS,source_reproduced=True,archived_source_reproduced=archived_exact,initial_logits_exact=True,
         training_suite_sha256=noisy.digest(train_tasks),development_suite_sha256=data.digest(dev_tasks),live_suite_sha256=live.digest(live.suite()),
         source=original["semantic"],source_summary=probe.summarize(original["semantic"],probes),
         source_math=original["math"],source_math_summary=math_summary(original["math"]),
@@ -332,5 +358,9 @@ if __name__=="__main__":
     p.add_argument("checkpoints",type=Path)
     p.add_argument("trained",type=Path)
     p.add_argument("archive",type=Path)
+    p.add_argument("--recovered-training",type=Path)
     a=p.parse_args()
-    run(a.output,a.checkpoints,a.trained,a.archive)
+    run(a.output,a.checkpoints,a.trained,a.archive,a.recovered_training)
+    # Preserve the archive replay gate even when the diagnostic report is saved.
+    if not json.loads((a.output/"report.json").read_text())["archived_source_reproduced"]:
+        raise SystemExit("Archived replay drift: diagnostic results only; gate failed")
