@@ -122,6 +122,14 @@ internal object AstraCognitiveReview {
 
     fun resolve(raw: String, history: List<AstraChatArchive.Message>): Result {
         val submitted = raw.trim()
+        if (submitted.startsWith("Verify this implication argument:", ignoreCase = true) ||
+            submitted.startsWith("Check this implication argument:", ignoreCase = true)) {
+            val checked = AstraImplicationVerifier.verify(submitted.substringAfter(':').trim())
+                ?: return Result.Local("I could not verify the complete implication argument. Use: " +
+                    "If object K is alpha, then it is beta. Object K is beta. Is object K alpha? YES, NO or UNKNOWN. " +
+                    "Use a single object, explicit positive or negative literal predicates, and at most six premises. No independent check was performed.")
+            return Result.Local(checkNotNull(AstraImplicationVerifier.report(checked)))
+        }
         if (submitted.startsWith("Verify this causal model:", ignoreCase = true) ||
             submitted.startsWith("Check this causal model:", ignoreCase = true)) {
             val checked = AstraCausalVerifier.verify(submitted.substringAfter(':').trim())
@@ -216,6 +224,12 @@ internal object AstraCognitiveReview {
             request.matches(original) || AstraInterruptedReply.isIncomplete(answer) ||
             answer.startsWith(HEADER) || answer.startsWith("ASTRA //")
         ) return Result.Local("No complete original answer to audit. Ask the question again.")
+        // Three-valued truth of an explicit owner-authored single-object query.
+        // Do not infer a logical translation from an assistant's explanation.
+        AstraImplicationVerifier.verify(original)?.let { checked ->
+            AstraImplicationVerifier.report(checked, answer)?.let { return Result.Local(it) }
+            return referenceOnly(checkNotNull(AstraImplicationVerifier.report(checked)))
+        }
         // Verify only the original owner-authored causal model, not a model proposal.
         AstraCausalVerifier.verify(original)?.let { checked ->
             AstraCausalVerifier.report(checked, answer)?.let { return Result.Local(it) }
