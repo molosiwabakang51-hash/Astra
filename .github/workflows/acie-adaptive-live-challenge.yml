@@ -1,0 +1,59 @@
+name: ACIE actual adaptive live challenge
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/acie-adaptive-live-challenge.yml'
+      - 'scripts/quality/evaluate_acie_adaptive_live_challenge.py'
+      - 'scripts/tests/test_acie_adaptive_live_challenge.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: acie-adaptive-live-challenge-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 65
+    env:
+      HF_HUB_DISABLE_TELEMETRY: '1'
+      OMP_NUM_THREADS: '4'
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Verify frozen public challenge and scoring
+        run: |
+          python -m unittest discover -s scripts/tests -p test_acie_adaptive_live_challenge.py -v
+          python -m unittest discover -s scripts/tests -p test_acie_private_adaptive.py -v
+      - name: Obtain pinned native model and runtime
+        run: |
+          set -euo pipefail
+          python -c 'import sys; sys.path.insert(0,"scripts"); from prepare_offline_android import prepare_model; prepare_model()'
+          git clone --depth 1 --branch b12248 https://github.com/ggml-org/llama.cpp.git cpu-llama
+          [[ "$(git -C cpu-llama rev-parse HEAD)" == 3837bf0* ]]
+          cmake -S cpu-llama -B cpu-build -G Ninja -DCMAKE_BUILD_TYPE=Release -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_EXAMPLES=OFF -DLLAMA_BUILD_TOOLS=ON -DLLAMA_BUILD_SERVER=ON -DLLAMA_BUILD_UI=OFF -DLLAMA_USE_PREBUILT_UI=OFF -DGGML_CUDA=OFF
+          cmake --build cpu-build --target llama-server --parallel 4
+      - name: Recover exact experimental adapter
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/46189953671" | python -c 'import json,sys; r=json.load(sys.stdin); assert r["head_sha"]=="349a1d5eb3b1cfb6c6057ba03891fbf9b588f803" and r["conclusion"]=="success"'
+          gh run download 46189953671 --repo "$GITHUB_REPOSITORY" --name qwen3-rationale-native-gguf --dir recovered-export
+      - name: Execute actual matched Route B and C challenge
+        timeout-minutes: 45
+        run: |
+          set -euo pipefail
+          MODEL="$(python -c 'import sys; sys.path.insert(0,"scripts"); from prepare_offline_android import MODEL_PATH; print(MODEL_PATH.resolve())')"
+          python scripts/quality/evaluate_acie_adaptive_live_challenge.py evaluation/adaptive-live-challenge "$MODEL" cpu-build/bin/llama-server recovered-export
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: acie-public-adaptive-live-challenge
+          path: evaluation/adaptive-live-challenge/
+          if-no-files-found: warn
+          retention-days: 14
