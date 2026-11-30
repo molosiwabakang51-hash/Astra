@@ -10,7 +10,7 @@ import evaluate_acie_strategic_v2 as v
 
 PROTOCOL="ACIE-strategic-v2-statistical-v1"
 TARGET_ROUTES=("complete","android")
-FLOORS={"80":60,"90":70}
+FLOORS={"80":70,"90":80}
 METHOD="bounded-family-kl-chernoff-bonferroni-4"
 ALPHA=.05
 
