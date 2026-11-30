@@ -16,6 +16,7 @@ import urllib.request
 from evaluate_acie_strategic_v2 import (index_manifest,manifest_digest,read_json,require,HEX,matches)
 
 ROUTES=("unmodified","optimized")
+EXECUTION_ROUTES=ROUTES+("adaptive",)
 POLICY_KEYS={"system","max_new_tokens","temperature","top_k","top_p","min_p","seed","enable_thinking","threads"}
 PORT=18766
 MAX_RUBRIC=65536
@@ -107,13 +108,17 @@ def execute_case(request,case,turns,p,context,scale):
         expected_turns=len(turns),completed_turns=sum(x["stop"]=="eos" and not x["truncated"] and bool(x["text"].strip()) for x in outputs))
 
 def run(manifest,expected,form,route,private,policy_path,model,binary,adapter,out,*,sample_rss=False):
-    require(form in ("A","B") and route in ROUTES,"unsupported execution route")
+    require(form in ("A","B") and route in EXECUTION_ROUTES,"unsupported execution route")
     require(matches(HEX,expected) and manifest_digest(manifest)==expected,"external commitment mismatch")
     configs,planned=index_manifest(manifest);c=configs[route]
     require(file_sha(model)==c["base_sha256"] and file_sha(binary)==c["runtime_sha256"] and file_sha(policy_path)==c["policy_sha256"],"frozen file identity mismatch")
-    if route=="optimized":require(adapter is not None and file_sha(adapter)==c["adapter_sha256"],"adapter identity mismatch")
+    if route!="unmodified":require(adapter is not None and file_sha(adapter)==c["adapter_sha256"],"adapter identity mismatch")
     else:require(adapter is None,"unmodified route must not load adapter")
-    p=read_json(policy_path);require(policy_ok(p,c["context_tokens"]),"invalid frozen policy")
+    p=read_json(policy_path)
+    if route=="adaptive":
+        from acie_private_adaptive import adaptive_policy_ok
+        require(adaptive_policy_ok(p,c["context_tokens"]),"invalid frozen adaptive policy")
+    else:require(policy_ok(p,c["context_tokens"]),"invalid frozen policy")
     cases=private_plan(private,planned[form,route])
     return _execute_committed(cases,p,c,expected,form,route,policy_path,model,binary,adapter,out,sample_rss=sample_rss)
 
@@ -125,6 +130,9 @@ def _execute_committed(cases,p,c,expected,form,route,policy_path,model,binary,ad
     if sample_rss:
         require(Path("/proc/self/status").is_file(),"Linux procfs required for RSS observation")
         from acie_sampled_rss import Sampler,bind_observation
+    executor=execute_case
+    if route=="adaptive":
+        from acie_private_adaptive import execute_case as executor
     out.mkdir(parents=True,exist_ok=False,mode=0o700)
     api_key=secrets.token_urlsafe(32)
     # Reject redirects; private prompt data must stay on this exact endpoint.
@@ -176,9 +184,9 @@ def _execute_committed(cases,p,c,expected,form,route,policy_path,model,binary,ad
             for case,turns in cases:
                 if resource is not None:
                     with Sampler(process.pid) as sampler:
-                        row=execute_case(request,case,turns,p,c["context_tokens"],scale)
+                        row=executor(request,case,turns,p,c["context_tokens"],scale)
                 else:
-                    row=execute_case(request,case,turns,p,c["context_tokens"],scale)
+                    row=executor(request,case,turns,p,c["context_tokens"],scale)
                 line=(json.dumps(row,ensure_ascii=False,allow_nan=False)+"\n").encode("utf-8")
                 f.write(line);f.flush()
                 if resource is not None:
@@ -205,7 +213,7 @@ def main():
     for name in ("manifest","private","policy","model","binary","output"):a.add_argument(name,type=Path)
     a.add_argument("--expected-freeze-sha256",required=True)
     a.add_argument("--form",choices=("A","B"),required=True)
-    a.add_argument("--route",choices=ROUTES,required=True)
+    a.add_argument("--route",choices=EXECUTION_ROUTES,required=True)
     a.add_argument("--adapter",type=Path)
     a.add_argument("--sample-rss",action="store_true",help="Optional local Linux sampled native RSS lower bounds; no automatic rating.")
     p=a.parse_args()

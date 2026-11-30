@@ -5,6 +5,9 @@ on:
     paths:
       - '.github/workflows/acie-strategic-native-smoke.yml'
       - 'scripts/quality/run_acie_private_model_only.py'
+      - 'scripts/quality/acie_private_adaptive.py'
+      - 'scripts/quality/qwen_selective_revision.py'
+      - 'scripts/tests/test_acie_private_adaptive.py'
       - 'scripts/quality/smoke_acie_private_native.py'
       - 'scripts/quality/acie_sampled_rss.py'
       - 'scripts/tests/test_acie_sampled_rss.py'
@@ -38,6 +41,7 @@ jobs:
           python -m unittest discover -s scripts/tests -p 'test_acie_private_model_only.py' -v
           python -m unittest discover -s scripts/tests -p 'test_acie_private_evidence.py' -v
           python -m unittest discover -s scripts/tests -p 'test_acie_sampled_rss.py' -v
+          python -m unittest discover -s scripts/tests -p 'test_acie_private_adaptive.py' -v
       - name: Obtain pinned host runtime and base
         run: |
           set -euo pipefail
@@ -74,5 +78,9 @@ jobs:
             evaluation/strategic-smoke/optimized/sampled-rss.jsonl
             evaluation/strategic-smoke/public-fixture/*.json
             evaluation/strategic-smoke/public-policy.json
+            evaluation/strategic-smoke/public-adaptive-policy.json
+            evaluation/strategic-smoke/adaptive/private-transcripts.jsonl
+            evaluation/strategic-smoke/adaptive/execution.json
+            evaluation/strategic-smoke/adaptive/sampled-rss.jsonl
           if-no-files-found: warn
           retention-days: 14
