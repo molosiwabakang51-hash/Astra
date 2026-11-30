@@ -40,3 +40,14 @@ Before scoring, the reviewer independently retains the SHA-256 of the completed 
 ### Optional local Linux resource observations
 
 For model-only routes, add `--sample-rss` to the existing private runner command. This records a permission-0600 `sampled-rss.jsonl` sidecar with per-case native server VmRSS samples at nominal 20 ms intervals, exact transcript-line hashes, status, count and maximum observed RSS. The execution metadata binds the sidecar SHA256. No raw private prompts or answers are copied into the sidecar; all data remain local. Process identity is checked using procfs start time; missing data or PID changes mark observations unavailable. These are sampled lower bounds for one server process, not exact peak RAM, device energy, total host use, or physical Android evidence. The independent reviewer must still verify and supply the required resource declarations; the v2 scoring and transcript binding schemas are unchanged. Use the same sampling configuration across compared routes, and account for observation overhead. Default is disabled.
+
+
+## Reviewer-local full-suite preflight
+
+Before starting any of the twelve runs, put all 2,400 committed rubric JSON files in a dedicated private directory. Execute on the reviewer's isolated machine:
+
+```sh
+python scripts/quality/preflight_acie_private_v2.py private-freeze.json private-rubrics private-preflight.json --expected-freeze-sha256 REVIEWER_RETAINED_DIGEST
+```
+
+The audit validates every committed raw rubric digest, exact directory coverage, valid user turns and globally distinct complete ordered user-turn sequences after conservative Unicode, case and whitespace normalization. Matched cross-route families still need distinct variants. The summary includes counts and the freeze commitment, but no raw prompts, answers, individual prompt hashes or rubric hashes; its output is created exclusively with mode 0600. A failure does not change the frozen manifest. The reviewer must resolve issues and, if needed, make a new externally timestamped freeze before inference. This detects cosmetic duplicates, not semantic paraphrases, contamination against training data, external authorship or custody. It does not change the frozen scoring rules or constitute independent evaluation. Synthetic tests must never be used as private evidence.
