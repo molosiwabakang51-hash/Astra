@@ -17,7 +17,7 @@ MD5="05f1953428ffe8e8c7f585dc6d508887"
 URL="https://github.com/ARM-software/kleidiai/releases/download/v1.32.0/kleidiai-v1.32.0-src.tar.gz"
 ORIGINAL='set(KLEIDIAI_DOWNLOAD_URL "https://github.com/ARM-software/kleidiai/releases/download/${KLEIDIAI_COMMIT_TAG}/kleidiai-${KLEIDIAI_COMMIT_TAG}-src.tar.gz")'
 NAME="astra-kleidiai-v1.32.0-src.tar.gz"
-LOCAL='set(KLEIDIAI_DOWNLOAD_URL "${CMAKE_CURRENT_LIST_DIR}/'+NAME+'")'
+LOCAL='set(KLEIDIAI_DOWNLOAD_URL "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/'+NAME+'")'
 MAX=64*1024*1024
 
 def hashes(path):
