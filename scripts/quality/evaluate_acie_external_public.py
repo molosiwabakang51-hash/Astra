@@ -39,15 +39,11 @@ def preflight(binary,model,sha):
 def stable(rows):
     return [{k:v for k,v in r.items() if k!="elapsed_ms"} for r in rows]
 
-def run(out,model,binary,form):
+def run(out,model,binary,form,sources):
     require(file_sha(model)==MODEL,"wrong model")
     require(form in ("A","B"),"form")
     out.mkdir(parents=True,exist_ok=False)
-    raw=out/"sources";raw.mkdir()
-    for n in data.SOURCES:data.fetch(n,raw/n)
-    forms=data.forms(data.load("arc",raw/"arc"),data.load("boolq",raw/"boolq"))
-    for n in data.SOURCES:(raw/n).unlink()
-    raw.rmdir()
+    forms=data.forms(data.load("arc",sources/"arc"),data.load("boolq",sources/"boolq"))
     cases=forms[form];repeat=data.replay(cases)
     suite=dict(sources=data.SOURCES,forms={f:[dict(id=r["id"],question_sha256=data.digest(r["question"].encode()),expected=r["expected"],source=r["source"],source_id=r["source_id"]) for r in rr] for f,rr in forms.items()})
     (out/"suite.json").write_text(json.dumps(suite,indent=2,allow_nan=False)+"\n")
@@ -91,4 +87,5 @@ if __name__=="__main__":
     p=argparse.ArgumentParser(description=__doc__)
     for n in ("output","model","binary"):p.add_argument(n,type=Path)
     p.add_argument("--form",choices=("A","B"),required=True)
-    a=p.parse_args();run(a.output,a.model,a.binary,a.form)
+    p.add_argument("--sources",type=Path,required=True)
+    a=p.parse_args();run(a.output,a.model,a.binary,a.form,a.sources)
