@@ -63,4 +63,40 @@ class PrivateRunnerTests(unittest.TestCase):
         self.assertTrue(q.policy_ok(P,128))
         for k,v in (("max_new_tokens",100),("threads",True),("temperature",float("nan")),("system","")):
             self.assertFalse(q.policy_ok(dict(P,**{k:v}),128))
+    def test_extended_dialogue_rubric_and_actual_history(self):
+        with tempfile.TemporaryDirectory() as d:
+            root=pathlib.Path(d);path=root/"v1.json"
+            turns=[f"turn {i}" for i in range(32)]
+            def plan(ts):
+                raw=json.dumps(dict(variant_id="v1",user_turns=ts,rubric="PRIVATE CRITERIA")).encode()
+                path.write_bytes(raw)
+                c=dict(CASE,rubric_sha256=hashlib.sha256(raw).hexdigest())
+                return q.private_plan(root,{"v1":c})
+            self.assertEqual(len(plan(turns)[0][1]),32)
+            with self.assertRaises(ValueError):plan(turns+["excess"])
+            calls=[]
+            def request(endpoint,payload):
+                if endpoint=="/apply-template":
+                    calls.append(payload["messages"])
+                    return {"prompt":"Qwen<think>\n\n</think>"}
+                if endpoint=="/tokenize":return {"tokens":[1,2]}
+                return reply(content="actual output "+str(len(calls)))
+            row=q.execute_case(request,CASE,tuple(turns),P,128,None)
+            self.assertEqual(row["completed_turns"],32)
+            self.assertEqual(row["outcome"],"complete")
+            self.assertEqual(len(calls[-1]),64)
+            self.assertEqual(calls[-1][-2]["content"],"actual output 31")
+    def test_context_exhaustion_after_twentieth_turn(self):
+        turns=tuple(f"turn {i}" for i in range(24))
+        count=0
+        def request(endpoint,payload):
+            nonlocal count
+            if endpoint=="/apply-template":
+                count+=1
+                return {"prompt":"Qwen<think>\n\n</think>"}
+            if endpoint=="/tokenize":return {"tokens":[1]*(100 if count==22 else 2)}
+            return reply()
+        row=q.execute_case(request,CASE,turns,P,128,None)
+        self.assertEqual((row["outcome"],row["failure"],row["completed_turns"],row["expected_turns"]),("failed","native_or_context_failure",21,24))
+        self.assertEqual(count,22)
 if __name__=="__main__":unittest.main()
