@@ -5,6 +5,9 @@ on:
     paths:
       - '.github/workflows/acie-strategic-native-smoke.yml'
       - 'scripts/quality/run_acie_private_model_only.py'
+      - 'scripts/quality/acie_native_runtime_profile.py'
+      - 'scripts/quality/smoke_acie_native_runtime_profile.py'
+      - 'scripts/tests/test_acie_native_runtime_profile.py'
       - 'scripts/quality/acie_private_adaptive.py'
       - 'scripts/quality/acie_private_symbolic.py'
       - 'scripts/quality/evaluate_acie_symbolic_smoke.py'
@@ -33,7 +36,7 @@ concurrency:
 jobs:
   public-smoke:
     runs-on: ubuntu-24.04
-    timeout-minutes: 85
+    timeout-minutes: 105
     env:
       HF_HUB_DISABLE_TELEMETRY: '1'
       OMP_NUM_THREADS: '4'
@@ -50,6 +53,7 @@ jobs:
           python -m unittest discover -s scripts/tests -p 'test_acie_sampled_rss.py' -v
           python -m unittest discover -s scripts/tests -p 'test_acie_private_adaptive.py' -v
           python -m unittest discover -s scripts/tests -p 'test_acie_private_symbolic.py' -v
+          python -m unittest discover -s scripts/tests -p 'test_acie_native_runtime_profile.py' -v
           command -v kotlinc
           mkdir -p evaluation
           src=android/app/src/main/java/com/astra/agent
@@ -82,6 +86,12 @@ jobs:
           set -euo pipefail
           MODEL="$(python -c 'import sys; sys.path.insert(0,"scripts"); from prepare_offline_android import MODEL_PATH; print(MODEL_PATH.resolve())')"
           python scripts/quality/evaluate_acie_symbolic_smoke.py evaluation/strategic-symbolic "$MODEL" cpu-build/bin/llama-server recovered-export evaluation/calculator-bridge.jar
+      - name: Execute strict prospective native profile smoke
+        timeout-minutes: 15
+        run: |
+          set -euo pipefail
+          MODEL="$(python -c 'import sys; sys.path.insert(0,"scripts"); from prepare_offline_android import MODEL_PATH; print(MODEL_PATH.resolve())')"
+          python scripts/quality/smoke_acie_native_runtime_profile.py evaluation/strategic-profile "$MODEL" cpu-build/bin/llama-server recovered-export
       - uses: actions/upload-artifact@v6
         if: always()
         with:
@@ -101,6 +111,7 @@ jobs:
             evaluation/strategic-smoke/adaptive/execution.json
             evaluation/strategic-smoke/adaptive/sampled-rss.jsonl
             evaluation/strategic-symbolic/
+            evaluation/strategic-profile/
             evaluation/calculator-bridge.jar
           if-no-files-found: warn
           retention-days: 14

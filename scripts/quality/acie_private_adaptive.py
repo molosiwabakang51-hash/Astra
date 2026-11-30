@@ -13,8 +13,8 @@ TRACE_KEYS={"draft","revision","trigger","selected","error"}
 OUTPUT_KEYS={"text","tokens","stop","truncated","elapsed_ms"}
 
 def adaptive_policy_ok(p,context):
-    return (isinstance(p,dict) and set(p)==POLICY_KEYS|{"strategy"} and p["strategy"]==STRATEGY
-        and policy_ok({k:p[k] for k in POLICY_KEYS},context)
+    return (isinstance(p,dict) and set(p) in (POLICY_KEYS|{"strategy"},POLICY_KEYS|{"strategy","native_profile"}) and p["strategy"]==STRATEGY
+        and policy_ok({k:v for k,v in p.items() if k!="strategy"},context)
         and p["enable_thinking"] is False and p["temperature"]==0 and p["top_k"]==1
         and p["top_p"]==1 and p["min_p"]==0 and p["max_new_tokens"] in (96,256))
 

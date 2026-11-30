@@ -30,7 +30,10 @@ def file_sha(path):
     return h.hexdigest()
 
 def policy_ok(p,context):
-    if not isinstance(p,dict) or set(p)!=POLICY_KEYS:return False
+    if not isinstance(p,dict) or set(p) not in (POLICY_KEYS,POLICY_KEYS|{"native_profile"}):return False
+    if "native_profile" in p:
+        from acie_native_runtime_profile import spec_ok
+        if not spec_ok(p["native_profile"]):return False
     if not isinstance(p["system"],str) or not 0<len(p["system"])<=8192:return False
     if type(p["enable_thinking"]) is not bool:return False
     if type(p["max_new_tokens"]) is not int or not 16<=p["max_new_tokens"]<=min(1024,context//2):return False
@@ -158,6 +161,11 @@ def _execute_committed(cases,p,c,expected,form,route,policy_path,model,binary,ad
     cmd=[str(binary.resolve()),"-m",str(model.resolve()),"--offline","--log-disable","--jinja","--api-key",api_key,"--host","127.0.0.1","--port",str(PORT),
          "--ctx-size",str(c["context_tokens"]),"--parallel","1","--threads",str(p["threads"]),
          "--n-gpu-layers","0","--no-context-shift"]
+    profile_spec=p.get("native_profile");profile=None
+    if profile_spec is not None:
+        from acie_native_runtime_profile import capture,validate_record,spec_ok
+        require(spec_ok(profile_spec),"invalid native profile policy")
+        cmd+=["--repack" if profile_spec["repack"] else "--no-repack"]
     scale=None
     if adapter is not None:cmd+=["--lora-scaled",str(adapter.resolve())+":1"];scale=1.
     # Prevent a pre-existing listener from accepting private prompts.
@@ -176,6 +184,8 @@ def _execute_committed(cases,p,c,expected,form,route,policy_path,model,binary,ad
             except (OSError,ValueError):pass
             time.sleep(1)
         else:raise RuntimeError("native startup timeout")
+        if profile_spec is not None:
+            profile=validate_record(capture(process.pid,c["runtime_sha256"],profile_spec["repack"]),profile_spec,c["runtime_sha256"])
         if adapter is not None:
             from evaluate_qwen_rationale_gguf import set_adapter
             set_adapter(request,adapter,1.)
@@ -207,6 +217,9 @@ def _execute_committed(cases,p,c,expected,form,route,policy_path,model,binary,ad
         meta=dict(status="UNREVIEWED_NATIVE_OUTPUTS",route=route,form=form,configuration=c,freeze_sha256=expected,
             attempts=len(cases),transcript_sha256=file_sha(out/"private-transcripts.jsonl"),independent_rating=None,
             peak_ram_bytes=None,resource_note="Reviewer must collect per-case peak RAM and verify isolation. No automatic credits.")
+        if profile_spec is not None:
+            require(capture(process.pid,c["runtime_sha256"],profile_spec["repack"])==profile,"native runtime profile changed")
+            meta["native_profile"]=profile
         if sample_rss:
             meta["sampled_rss_sha256"]=file_sha(out/"sampled-rss.jsonl")
             meta["resource_note"]="Optional single-process sampled RSS lower bounds, bound to transcript lines; reviewer must verify per-case peak RAM and isolation. Not exact peak or physical Android evidence."

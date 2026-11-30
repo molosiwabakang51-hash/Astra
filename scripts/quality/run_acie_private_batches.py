@@ -100,8 +100,16 @@ def inspect_batch(manifest,expected,plan,plan_sha,i,private,root):
     for (case,turns),line in zip(cases,lines,strict=True):
         row=validate_attempt(strict_line(line),case,turns)
         failures+=row["outcome"]=="failed"
-    return dict(index=i,attempts=SIZE,failed=failures,execution_sha256=hashlib.sha256(meta_bytes).hexdigest(),
-                transcript_sha256=sha,plan_sha256=plan_sha),raw
+    seal=dict(index=i,attempts=SIZE,failed=failures,execution_sha256=hashlib.sha256(meta_bytes).hexdigest(),
+                transcript_sha256=sha,plan_sha256=plan_sha)
+    if "native_profile" in meta:
+        from acie_native_runtime_profile import digest as profile_digest,validate_record
+        profile=meta["native_profile"]
+        v.require(isinstance(profile,dict),"invalid batch runtime profile")
+        spec=dict(repack=profile.get("repack"),sha256=profile_digest(profile))
+        validate_record(profile,spec,plan["configuration"]["runtime_sha256"])
+        seal["native_profile"]=profile
+    return seal,raw
 
 def assemble(manifest,expected,plan,plan_sha,ledger,ledger_sha,private,root,out):
     checked_plan(manifest,expected,plan,plan_sha)
@@ -111,10 +119,12 @@ def assemble(manifest,expected,plan,plan_sha,ledger,ledger_sha,private,root,out)
         and isinstance(ledger["sealed_batches"],list) and len(ledger["sealed_batches"])==COUNT,"incomplete external batch ledger")
     root=directory(root)
     v.require({p.name for p in root.iterdir()}=={batch_name(i) for i in range(COUNT)},"missing or unexpected batch directory")
-    pieces=[];total=0
+    pieces=[];total=0;profile=None
     for i,seal in enumerate(ledger["sealed_batches"]):
         observed,raw=inspect_batch(manifest,expected,plan,plan_sha,i,private,root)
         v.require(seal==observed,"sealed batch changed or reordered")
+        if i==0:profile=observed.get("native_profile")
+        else:v.require(observed.get("native_profile")==profile,"native profile differs between batches")
         total+=len(raw);v.require(total<=MAX_TRANSCRIPT,"combined transcript too large")
         pieces.append(raw)
     combined=b"".join(pieces)
@@ -122,6 +132,7 @@ def assemble(manifest,expected,plan,plan_sha,ledger,ledger_sha,private,root,out)
         configuration=plan["configuration"],freeze_sha256=expected,attempts=COUNT*SIZE,
         transcript_sha256=hashlib.sha256(combined).hexdigest(),independent_rating=None,peak_ram_bytes=None,
         resource_note="Ten restarted batches; reviewer independently retains batch seals, verifies isolation and supplies per-case peak RAM. No automatic credits.")
+    if profile is not None:meta["native_profile"]=profile
     # Validate every batch before writing. Output metadata written last as the
     # completion marker. Incomplete assembly is never usable by the binder.
     out.mkdir(parents=True,exist_ok=False,mode=0o700)
