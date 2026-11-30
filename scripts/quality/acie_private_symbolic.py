@@ -3,7 +3,7 @@
 No reference answers or unrestricted tool execution. Plan arithmetic from
 current user text only; exact evaluation does not validate semantics.
 """
-import re,time
+import re,time,subprocess
 from run_acie_private_model_only import require
 from acie_private_adaptive import adaptive_policy_ok,generate,healthy,complete,OUTPUT_KEYS,STRATEGY
 from run_qwen_calculator_probe import bridge
@@ -117,5 +117,7 @@ def local_bridge(jar,expected):
     require(jar is not None and jar.is_file() and not jar.is_symlink() and file_sha(jar)==expected,"calculator bridge identity mismatch")
     def invoke(operation,question,proposal=None):
         require(operation in ("plan","evaluate"),"unsupported tool")
-        return bridge(jar,operation,question,proposal)
+        try:return bridge(jar,operation,question,proposal)
+        except (subprocess.SubprocessError,UnicodeError,ValueError,OSError):
+            raise RuntimeError("local calculator bridge failure") from None
     return invoke
