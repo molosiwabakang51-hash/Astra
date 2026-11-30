@@ -39,4 +39,17 @@ class KleidiRecoveryTests(unittest.TestCase):
             path=Path(root)/"archive"
             with self.assertRaises(RuntimeError):k.recover_archive(path,fail,delays.append)
             self.assertEqual(len(calls),3);self.assertEqual(delays,[2,4]);self.assertEqual(list(Path(root).iterdir()),[])
+
+    @unittest.skipUnless(__import__("shutil").which("cmake"),"CMake unavailable")
+    def test_actual_cmake_function_definition_directory(self):
+        import subprocess
+        with tempfile.TemporaryDirectory() as root:
+            root=Path(root); defining=root/"ggml-cpu"; defining.mkdir()
+            script=defining/"defs.cmake"
+            script.write_text('function(resolve_archive)\n'+k.LOCAL+'\nfile(WRITE "'+(root/"path.txt").as_posix()+'" "${KLEIDIAI_DOWNLOAD_URL}")\nendfunction()\n')
+            main=root/"main.cmake"
+            main.write_text('cmake_minimum_required(VERSION 3.17)\ninclude("'+script.as_posix()+'")\nresolve_archive()\n')
+            subprocess.run(["cmake","-P",str(main)],check=True,capture_output=True,text=True)
+            self.assertEqual((root/"path.txt").read_text(),(defining/k.NAME).as_posix())
+
 if __name__=="__main__":unittest.main()
