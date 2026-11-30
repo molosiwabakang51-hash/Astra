@@ -1,0 +1,306 @@
+{
+  "schema_version": 1,
+  "canonical_source": "docs/acie-session-checklist.md",
+  "note": "Coordination proposals, not implementation or acceptance claims. Status done means batch scope and handoff are evidenced, never formal requirement acceptance. Owners A neural, B cognitive/memory, C runtime, D evaluation; E integrates and owns no duplicate requirement IDs.",
+  "tasks": [
+    {
+      "id": "A-neural-reasoning",
+      "owner": "A",
+      "priority": 0,
+      "requirements": [
+        "ACIE-031",
+        "ACIE-032",
+        "ACIE-033",
+        "ACIE-034",
+        "ACIE-035",
+        "ACIE-036"
+      ],
+      "dependencies": [],
+      "objective": "Diagnose deductive, inductive, abductive, abstract, counterfactual and causal reasoning; compare actual baseline and candidate on disjoint tasks.",
+      "status": "queued",
+      "evidence": [],
+      "continuation": "Inspect current main, recover existing equivalent branches/PRs and verify actual remaining scope before claiming."
+    },
+    {
+      "id": "A-neural-adaptation",
+      "owner": "A",
+      "priority": 0,
+      "requirements": [
+        "ACIE-091",
+        "ACIE-092",
+        "ACIE-093",
+        "ACIE-094",
+        "ACIE-095"
+      ],
+      "dependencies": [],
+      "objective": "Recover pending experiment artifacts; test targeted distillation/adaptation and retention, generalisation and native quantisation transfer.",
+      "status": "queued",
+      "evidence": [],
+      "continuation": "Inspect current main, recover existing equivalent branches/PRs and verify actual remaining scope before claiming."
+    },
+    {
+      "id": "B-semantics",
+      "owner": "B",
+      "priority": 1,
+      "requirements": [
+        "ACIE-013",
+        "ACIE-014",
+        "ACIE-015",
+        "ACIE-016",
+        "ACIE-017",
+        "ACIE-018",
+        "ACIE-019",
+        "ACIE-020",
+        "ACIE-021",
+        "ACIE-022",
+        "ACIE-023"
+      ],
+      "dependencies": [],
+      "objective": "Complete model-led semantic path, contextual entities, ambiguity and quoted instruction isolation with end-to-end tests.",
+      "status": "queued",
+      "evidence": [],
+      "continuation": "Inspect current main, recover existing equivalent branches/PRs and verify actual remaining scope before claiming."
+    },
+    {
+      "id": "B-control-reasoning",
+      "owner": "B",
+      "priority": 0,
+      "requirements": [
+        "ACIE-025",
+        "ACIE-026",
+        "ACIE-027",
+        "ACIE-028",
+        "ACIE-029",
+        "ACIE-030",
+        "ACIE-037",
+        "ACIE-038",
+        "ACIE-039",
+        "ACIE-088"
+      ],
+      "dependencies": [],
+      "objective": "Complete cognitive controller, difficulty/budget/decomposition/planning and hypothesis selection with adaptive evaluation.",
+      "status": "queued",
+      "evidence": [],
+      "continuation": "Inspect current main, recover existing equivalent branches/PRs and verify actual remaining scope before claiming."
+    },
+    {
+      "id": "B-memory",
+      "owner": "B",
+      "priority": 1,
+      "requirements": [
+        "ACIE-041",
+        "ACIE-042",
+        "ACIE-043",
+        "ACIE-044",
+        "ACIE-045",
+        "ACIE-046",
+        "ACIE-047",
+        "ACIE-048",
+        "ACIE-049",
+        "ACIE-050",
+        "ACIE-051",
+        "ACIE-052",
+        "ACIE-085",
+        "ACIE-086",
+        "ACIE-087",
+        "ACIE-089",
+        "ACIE-090"
+      ],
+      "dependencies": [],
+      "objective": "Complete local memory, temporal/entity retrieval, compression, validated correction and learning provenance; prevent poisoned memory.",
+      "status": "queued",
+      "evidence": [],
+      "continuation": "Inspect current main, recover existing equivalent branches/PRs and verify actual remaining scope before claiming."
+    },
+    {
+      "id": "B-verification",
+      "owner": "B",
+      "priority": 1,
+      "requirements": [
+        "ACIE-053",
+        "ACIE-054",
+        "ACIE-056",
+        "ACIE-057",
+        "ACIE-058",
+        "ACIE-059",
+        "ACIE-060",
+        "ACIE-061",
+        "ACIE-062",
+        "ACIE-063",
+        "ACIE-064"
+      ],
+      "dependencies": [],
+      "objective": "Complete independent verification and bounded correction, formal checks, evidence and calibration paths.",
+      "status": "queued",
+      "evidence": [],
+      "continuation": "Inspect current main, recover existing equivalent branches/PRs and verify actual remaining scope before claiming."
+    },
+    {
+      "id": "B-knowledge",
+      "owner": "B",
+      "priority": 1,
+      "requirements": [
+        "ACIE-066",
+        "ACIE-067",
+        "ACIE-068",
+        "ACIE-069",
+        "ACIE-070",
+        "ACIE-071",
+        "ACIE-072",
+        "ACIE-073",
+        "ACIE-074",
+        "ACIE-075"
+      ],
+      "dependencies": [
+        "B-memory"
+      ],
+      "objective": "Complete hybrid knowledge retrieval and synthesis with conflicting evidence and provenance tests.",
+      "status": "queued",
+      "evidence": [],
+      "continuation": "Inspect current main, recover existing equivalent branches/PRs and verify actual remaining scope before claiming."
+    },
+    {
+      "id": "B-tools",
+      "owner": "B",
+      "priority": 1,
+      "requirements": [
+        "ACIE-077",
+        "ACIE-078",
+        "ACIE-079",
+        "ACIE-080",
+        "ACIE-081",
+        "ACIE-082",
+        "ACIE-083"
+      ],
+      "dependencies": [
+        "B-control-reasoning"
+      ],
+      "objective": "Complete structured tool requests, validation, orchestration and verified integration; preserve model-only isolation.",
+      "status": "queued",
+      "evidence": [],
+      "continuation": "Inspect current main, recover existing equivalent branches/PRs and verify actual remaining scope before claiming."
+    },
+    {
+      "id": "B-conversation",
+      "owner": "B",
+      "priority": 1,
+      "requirements": [
+        "ACIE-096",
+        "ACIE-097",
+        "ACIE-098",
+        "ACIE-099",
+        "ACIE-100",
+        "ACIE-101",
+        "ACIE-102",
+        "ACIE-103"
+      ],
+      "dependencies": [
+        "B-semantics",
+        "B-control-reasoning"
+      ],
+      "objective": "Complete contextual conversational reasoning, corrected assumptions, response depth and instruction adherence.",
+      "status": "queued",
+      "evidence": [],
+      "continuation": "Inspect current main, recover existing equivalent branches/PRs and verify actual remaining scope before claiming."
+    },
+    {
+      "id": "C-native-runtime",
+      "owner": "C",
+      "priority": 0,
+      "requirements": [
+        "ACIE-001",
+        "ACIE-002",
+        "ACIE-003",
+        "ACIE-004",
+        "ACIE-005",
+        "ACIE-006",
+        "ACIE-007",
+        "ACIE-008",
+        "ACIE-009",
+        "ACIE-010",
+        "ACIE-011"
+      ],
+      "dependencies": [],
+      "objective": "Recover pinned 1.7B import/native runtime, cancellation, context/quantisation and latency/RAM evidence; add real host tests.",
+      "status": "queued",
+      "evidence": [],
+      "continuation": "Inspect current main, recover existing equivalent branches/PRs and verify actual remaining scope before claiming."
+    },
+    {
+      "id": "C-physical-runtime",
+      "owner": "C",
+      "priority": 0,
+      "requirements": [
+        "ACIE-012"
+      ],
+      "dependencies": [
+        "C-native-runtime"
+      ],
+      "objective": "Collect pinned APK/GGUF offline physical-device evidence, including sustained inference and resource measurements.",
+      "status": "queued",
+      "evidence": [],
+      "continuation": "Inspect current main, recover existing equivalent branches/PRs and verify actual remaining scope before claiming."
+    },
+    {
+      "id": "D-domain-validation",
+      "owner": "D",
+      "priority": 0,
+      "requirements": [
+        "ACIE-024",
+        "ACIE-040",
+        "ACIE-055",
+        "ACIE-065",
+        "ACIE-076",
+        "ACIE-084",
+        "ACIE-104"
+      ],
+      "dependencies": [],
+      "objective": "Execute available actual-model domain and multi-turn diagnostics, preserve raw responses and distinguish assisted/model-only.",
+      "status": "queued",
+      "evidence": [],
+      "continuation": "Inspect current main, recover existing equivalent branches/PRs and verify actual remaining scope before claiming."
+    },
+    {
+      "id": "D-evaluation",
+      "owner": "D",
+      "priority": 0,
+      "requirements": [
+        "ACIE-105",
+        "ACIE-106",
+        "ACIE-107",
+        "ACIE-108",
+        "ACIE-109",
+        "ACIE-110",
+        "ACIE-111",
+        "ACIE-112",
+        "ACIE-113",
+        "ACIE-114",
+        "ACIE-115",
+        "ACIE-116",
+        "ACIE-117"
+      ],
+      "dependencies": [],
+      "objective": "Advance existing strategic v2 execution, freeze methodology, run available benchmarks and paired regression/retention tests.",
+      "status": "queued",
+      "evidence": [],
+      "continuation": "Inspect current main, recover existing equivalent branches/PRs and verify actual remaining scope before claiming."
+    },
+    {
+      "id": "D-physical-acceptance",
+      "owner": "D",
+      "priority": 0,
+      "requirements": [
+        "ACIE-118",
+        "ACIE-119"
+      ],
+      "dependencies": [
+        "D-evaluation",
+        "C-physical-runtime"
+      ],
+      "objective": "Obtain genuine external custodian review and physical acceptance evidence; no diagnostic substitution.",
+      "status": "queued",
+      "evidence": [],
+      "continuation": "Inspect current main, recover existing equivalent branches/PRs and verify actual remaining scope before claiming."
+    }
+  ]
+}
