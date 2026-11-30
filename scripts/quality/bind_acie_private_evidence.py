@@ -37,7 +37,7 @@ def read_transcripts(path,expected):
     require(len(lines)==200 and all(0<len(x)<=MAX_LINE for x in lines),"incomplete or oversized transcript")
     return [(strict_line(line),digest_bytes(line+b"\n")) for line in lines]
 
-def validate_attempt(row,planned,turns):
+def validate_attempt(row,planned,turns,*,allow_assisted=False):
     require(isinstance(row,dict) and set(row)==EXEC_KEYS,"invalid execution schema")
     require(all(row[k]==planned[k] for k in CASE_KEYS),"transcript commitment mismatch")
     require(type(row["expected_turns"]) is int and row["expected_turns"]==len(turns) and 1<=len(turns)<=MAX_TURNS,"wrong conversation length")
@@ -53,7 +53,7 @@ def validate_attempt(row,planned,turns):
         if ok:completed+=1
         else:require(i==len(outputs)-1,"generation continued after failure")
     require(type(row["completed_turns"]) is int and row["completed_turns"]==completed,"completion count mismatch")
-    require(row["native_generated"] is bool(outputs) and row["assisted"] is False,"model-only execution mismatch")
+    require(row["native_generated"] is bool(outputs) and type(row["assisted"]) is bool and (allow_assisted or row["assisted"] is False),"model-only execution mismatch")
     require(sum(o["elapsed_ms"] for o in outputs)<=row["elapsed_ms"]+len(outputs),"inconsistent elapsed time")
     if row["outcome"]=="complete":
         require(completed==len(turns) and row["failure"] is None,"incomplete successful attempt")
@@ -63,18 +63,25 @@ def validate_attempt(row,planned,turns):
         else:require(completed==len(outputs),"inconsistent native failure")
     return row
 
-def build_run(manifest,expected,form,route,private,execution,transcript_sha,review,policy_path=None):
+def build_run(manifest,expected,form,route,private,execution,transcript_sha,review,policy_path=None,calculator_bridge=None):
     require(matches(HEX,expected) and manifest_digest(manifest)==expected,"external freeze mismatch")
     configs,planned=index_manifest(manifest)
     require(form in ("A","B") and route in EXECUTION_ROUTES,"unsupported route")
     c=configs[route]
-    adaptive_policy=None
+    adaptive_policy=None;symbolic_policy=None;invoke=None
     if route=="adaptive":
         from acie_private_adaptive import adaptive_policy_ok,validate_trace
         require(policy_path is not None and file_sha(policy_path)==c["policy_sha256"],"adaptive policy identity mismatch")
         adaptive_policy=read_json(policy_path)
         require(adaptive_policy_ok(adaptive_policy,c["context_tokens"]),"invalid adaptive policy")
-    else:require(policy_path is None,"unexpected adaptive policy")
+    elif route=="symbolic":
+        from acie_private_symbolic import policy_ok as symbolic_policy_ok,validate_trace as validate_symbolic_trace,local_bridge
+        require(policy_path is not None and file_sha(policy_path)==c["policy_sha256"],"symbolic policy identity mismatch")
+        symbolic_policy=read_json(policy_path)
+        require(symbolic_policy_ok(symbolic_policy,c["context_tokens"]),"invalid symbolic policy")
+        invoke=local_bridge(calculator_bridge,symbolic_policy["bridge_sha256"])
+    else:require(policy_path is None,"unexpected route policy")
+    if route!="symbolic":require(calculator_bridge is None,"unexpected calculator bridge")
     meta=read_json(execution/"execution.json")
     require(isinstance(meta,dict) and meta.get("status")=="UNREVIEWED_NATIVE_OUTPUTS" and meta.get("route")==route and meta.get("form")==form and meta.get("configuration")==c and meta.get("freeze_sha256")==expected and type(meta.get("attempts")) is int and meta["attempts"]==200 and meta.get("transcript_sha256")==transcript_sha and meta.get("independent_rating") is None,"execution metadata mismatch")
     plan=private_plan(private,planned[form,route])
@@ -93,12 +100,13 @@ def build_run(manifest,expected,form,route,private,execution,transcript_sha,revi
     cases=[]
     for (case,turns),(row,line_sha) in zip(plan,raw,strict=True):
         if adaptive_policy is not None:row=validate_trace(row,adaptive_policy,c["context_tokens"])
-        validate_attempt(row,case,turns)
+        if symbolic_policy is not None:row=validate_symbolic_trace(row,turns,symbolic_policy,c["context_tokens"],invoke)
+        validate_attempt(row,case,turns,allow_assisted=route=="symbolic")
         item=by_id[case["variant_id"]]
         require(item["line_sha256"]==line_sha,"reviewed transcript line differs")
         require(row["outcome"]!="failed" or item["credits"]==0,"credit on failed attempt")
         cases.append(dict(case,evidence_id="native-"+line_sha,credits=item["credits"],reviewed=True,
-            outcome=row["outcome"],route=route,native_generated=row["native_generated"],assisted=False,
+            outcome=row["outcome"],route=route,native_generated=row["native_generated"],assisted=row["assisted"],
             elapsed_ms=row["elapsed_ms"],peak_ram_bytes=item["peak_ram_bytes"]))
     return dict(form=form,route=route,configuration=c,cases=cases,**att)
 
@@ -110,9 +118,10 @@ def main():
     p.add_argument("--expected-transcript-sha256",required=True)
     p.add_argument("--form",choices=("A","B"),required=True)
     p.add_argument("--route",choices=EXECUTION_ROUTES,required=True)
-    p.add_argument("--adaptive-policy",type=Path)
+    p.add_argument("--adaptive-policy","--route-policy",dest="adaptive_policy",type=Path)
+    p.add_argument("--calculator-bridge",type=Path)
     a=p.parse_args()
-    run=build_run(read_json(a.manifest),a.expected_freeze_sha256,a.form,a.route,a.private,a.execution,a.expected_transcript_sha256,read_json(a.review),a.adaptive_policy)
+    run=build_run(read_json(a.manifest),a.expected_freeze_sha256,a.form,a.route,a.private,a.execution,a.expected_transcript_sha256,read_json(a.review),a.adaptive_policy,a.calculator_bridge)
     fd=os.open(a.output,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600)
     with os.fdopen(fd,"w",encoding="utf-8") as f:json.dump(run,f,indent=2,allow_nan=False)
 if __name__=="__main__":main()
