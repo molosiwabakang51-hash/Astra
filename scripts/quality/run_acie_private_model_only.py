@@ -20,7 +20,7 @@ POLICY_KEYS={"system","max_new_tokens","temperature","top_k","top_p","min_p","se
 PORT=18766
 MAX_RUBRIC=65536
 MAX_REPLY=1000000
-MAX_TURNS=20
+MAX_TURNS=32
 
 def file_sha(path):
     h=hashlib.sha256()

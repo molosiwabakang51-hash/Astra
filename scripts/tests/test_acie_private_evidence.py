@@ -58,4 +58,18 @@ class BindingTests(unittest.TestCase):
         with self.assertRaises(ValueError):q.strict_line(b'{"x":NaN}')
         self.review["cases"].pop()
         with self.assertRaises(ValueError):self.build()
+    def test_extended_attempt_binding_and_late_failure(self):
+        c=self.plan[0];turns=[f"private turn {i}" for i in range(24)]
+        raw=json.dumps(dict(variant_id=c["variant_id"],user_turns=turns,rubric="private criteria")).encode()
+        (self.private/(c["variant_id"]+".json")).write_bytes(raw)
+        c["rubric_sha256"]=hashlib.sha256(raw).hexdigest()
+        row=self.rows[0]
+        row.update(c,outputs=[dict(text=f"output {i}",tokens=3,stop="eos",truncated=False,elapsed_ms=20) for i in range(24)],expected_turns=24,completed_turns=24,elapsed_ms=500)
+        self.freeze=q.manifest_digest(self.m);self.write()
+        self.assertEqual(self.build()["cases"][0]["outcome"],"complete")
+        row.update(outputs=row["outputs"][:21],completed_turns=21,outcome="failed",failure="native_or_context_failure")
+        self.write()
+        with self.assertRaises(ValueError):self.build()
+        self.review["cases"][0]["credits"]=0
+        self.assertEqual(self.build()["cases"][0]["outcome"],"failed")
 if __name__=="__main__":unittest.main()
