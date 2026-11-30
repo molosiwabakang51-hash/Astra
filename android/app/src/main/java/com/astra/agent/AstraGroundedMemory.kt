@@ -141,9 +141,8 @@ internal object AstraGroundedMemory {
         if (tokens.isEmpty()) return Brief(request.question, emptyList())
         val queryConcepts = tokens.map(AstraConceptMatching::key).distinct().size
 
-        val best = mutableListOf<Evidence>()
         var sequence = 0
-        val dedup = mutableSetOf<String>()
+        val ranked = AstraMemoryEvidenceRanker(4)
 
         fun consider(source: String, raw: String, sourceBoost: Int) {
             if (raw.isBlank()) return
@@ -155,18 +154,10 @@ internal object AstraGroundedMemory {
             val visible = tokenize(excerpt).toSet()
             val match = AstraConceptMatching.compare(tokens, visible)
             if (!match.eligible) return
-            val dedupKey = excerpt.lowercase(Locale.ROOT)
-            if (!dedup.add(dedupKey)) return
             val score = match.weight + sourceBoost +
                 (if (match.count == queryConcepts && match.exact > 0) 12 else 0)
             val item = Evidence(source, excerpt, score, sequence++)
-            best.add(item)
-            // Keep memory bounded while scanning all archived user messages.
-            if (best.size > 4) {
-                best.sortWith(compareByDescending<Evidence> { it.score }
-                    .thenByDescending { it.sequence })
-                best.removeAt(best.lastIndex)
-            }
+            ranked.offer(item)
         }
 
         notes.forEachIndexed { index, text ->
@@ -225,9 +216,7 @@ internal object AstraGroundedMemory {
                 }, 1)
             }
         }
-        best.sortWith(compareByDescending<Evidence> { it.score }
-            .thenByDescending { it.sequence })
-        return Brief(request.question, fit(request.question, best))
+        return Brief(request.question, fit(request.question, ranked.snapshot()))
     }
 
     private fun isMemoryCommand(text: String): Boolean =
