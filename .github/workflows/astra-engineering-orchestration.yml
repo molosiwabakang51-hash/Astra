@@ -31,7 +31,7 @@ jobs:
           persist-credentials: false
       - run: python3 -m unittest discover -s scripts/tests -p test_orchestrate_acie.py
   observe:
-    if: github.event_name != 'pull_request' && github.event.repository.private == false
+    if: github.event_name != 'pull_request' && github.event.repository.private == false && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
     runs-on: ubuntu-latest
     timeout-minutes: 4
     permissions:
@@ -42,7 +42,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.repository.default_branch }}
+          ref: ${{ github.sha }}
           persist-credentials: false
       - name: Poll queue and recover completed workflow metadata
         id: inspect
@@ -54,18 +54,25 @@ jobs:
       - name: Validate new queue revision
         if: steps.inspect.outputs.verify == 'true'
         run: |
+          set +e
           python3 scripts/quality/coordinate_acie_batches.py --owner E > queue-validation.json
+          plan_status=$?
           python3 -m unittest discover -s scripts/tests -p test_coordinate_acie_batches.py
-      - name: Preserve queue validation marker
-        if: steps.inspect.outputs.verify == 'true'
+          test_status=$?
+          printf '{"planner_exit":%s,"tests_exit":%s}\n' "$plan_status" "$test_status" > queue-validation-status.json
+          test "$plan_status" -eq 0 && test "$test_status" -eq 0
+      - name: Preserve queue validation attempt and status
+        if: always() && steps.inspect.outputs.verify == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: ${{ steps.inspect.outputs.marker }}
-          path: queue-validation.json
+          path: |
+            queue-validation.json
+            queue-validation-status.json
           retention-days: 7
           if-no-files-found: error
       - name: Preserve changed evidence manifest
-        if: steps.inspect.outputs.changed == 'true'
+        if: always() && steps.inspect.outputs.changed == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: ${{ steps.inspect.outputs.evidence_name }}
@@ -83,7 +90,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.repository.default_branch }}
+          ref: ${{ github.sha }}
           persist-credentials: false
       - name: Retry one eligible infrastructure failure
         env:
