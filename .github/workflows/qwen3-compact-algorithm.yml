@@ -1,0 +1,59 @@
+name: Qwen3 compact algorithm trace distillation
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/qwen3-compact-algorithm.yml'
+      - 'scripts/quality/qwen_compact_algorithm.py'
+      - 'scripts/quality/train_qwen_compact_algorithm.py'
+      - 'scripts/tests/test_qwen_compact_algorithm.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: astra-compact-algorithm-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  train:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 230
+    env:
+      HF_HUB_DISABLE_TELEMETRY: '1'
+      TOKENIZERS_PARALLELISM: 'false'
+      OMP_NUM_THREADS: '4'
+      MKL_NUM_THREADS: '4'
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Verify teacher and training contracts
+        run: python -m unittest discover -s scripts/tests -p test_qwen_compact_algorithm.py -v
+      - name: Install pinned CPU dependencies
+        run: |
+          python -m pip install --index-url https://download.pytorch.org/whl/cpu torch==2.7.1
+          python -m pip install transformers==4.52.4 peft==0.15.2 accelerate==1.7.0 huggingface-hub==0.32.4 safetensors==0.5.3 numpy==2.2.6
+          python -m pip check
+      - name: Train and evaluate actual Qwen3
+        timeout-minutes: 210
+        run: python scripts/quality/train_qwen_compact_algorithm.py evaluation/compact-algorithm
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: qwen3-compact-algorithm-checkpoints
+          path: |
+            evaluation/compact-algorithm/trained/
+            evaluation/compact-algorithm/training.json
+            evaluation/compact-algorithm/curriculum.json
+            evaluation/compact-algorithm/development.json
+          if-no-files-found: warn
+          retention-days: 14
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: qwen3-compact-algorithm-results
+          path: |
+            evaluation/compact-algorithm/report.json
+            evaluation/compact-algorithm/*.partial.json
+          if-no-files-found: warn
+          retention-days: 14
