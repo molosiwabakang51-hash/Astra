@@ -4,6 +4,8 @@ on:
     branches: [main]
     paths:
       - '.github/workflows/qwen3-native-history-layers.yml'
+      - 'scripts/quality/evaluate_qwen_native_history_layers.py'
+      - 'scripts/tests/test_qwen_native_history_layers.py'
   workflow_dispatch:
 permissions:
   contents: read
