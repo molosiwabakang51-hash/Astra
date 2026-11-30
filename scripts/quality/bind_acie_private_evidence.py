@@ -8,7 +8,7 @@ import hashlib
 import json
 from pathlib import Path
 from evaluate_acie_strategic_v2 import (index_manifest,manifest_digest,read_json,require,matches,HEX,ATTEST)
-from run_acie_private_model_only import private_plan,ROUTES,MAX_TURNS
+from run_acie_private_model_only import private_plan,EXECUTION_ROUTES,MAX_TURNS,file_sha
 
 MAX_TRANSCRIPT=64*1024*1024
 MAX_LINE=1024*1024
@@ -63,11 +63,18 @@ def validate_attempt(row,planned,turns):
         else:require(completed==len(outputs),"inconsistent native failure")
     return row
 
-def build_run(manifest,expected,form,route,private,execution,transcript_sha,review):
+def build_run(manifest,expected,form,route,private,execution,transcript_sha,review,policy_path=None):
     require(matches(HEX,expected) and manifest_digest(manifest)==expected,"external freeze mismatch")
     configs,planned=index_manifest(manifest)
-    require(form in ("A","B") and route in ROUTES,"unsupported route")
+    require(form in ("A","B") and route in EXECUTION_ROUTES,"unsupported route")
     c=configs[route]
+    adaptive_policy=None
+    if route=="adaptive":
+        from acie_private_adaptive import adaptive_policy_ok,validate_trace
+        require(policy_path is not None and file_sha(policy_path)==c["policy_sha256"],"adaptive policy identity mismatch")
+        adaptive_policy=read_json(policy_path)
+        require(adaptive_policy_ok(adaptive_policy,c["context_tokens"]),"invalid adaptive policy")
+    else:require(policy_path is None,"unexpected adaptive policy")
     meta=read_json(execution/"execution.json")
     require(isinstance(meta,dict) and meta.get("status")=="UNREVIEWED_NATIVE_OUTPUTS" and meta.get("route")==route and meta.get("form")==form and meta.get("configuration")==c and meta.get("freeze_sha256")==expected and type(meta.get("attempts")) is int and meta["attempts"]==200 and meta.get("transcript_sha256")==transcript_sha and meta.get("independent_rating") is None,"execution metadata mismatch")
     plan=private_plan(private,planned[form,route])
@@ -85,6 +92,7 @@ def build_run(manifest,expected,form,route,private,execution,transcript_sha,revi
         by_id[v]=row
     cases=[]
     for (case,turns),(row,line_sha) in zip(plan,raw,strict=True):
+        if adaptive_policy is not None:row=validate_trace(row,adaptive_policy,c["context_tokens"])
         validate_attempt(row,case,turns)
         item=by_id[case["variant_id"]]
         require(item["line_sha256"]==line_sha,"reviewed transcript line differs")
@@ -101,9 +109,10 @@ def main():
     p.add_argument("--expected-freeze-sha256",required=True)
     p.add_argument("--expected-transcript-sha256",required=True)
     p.add_argument("--form",choices=("A","B"),required=True)
-    p.add_argument("--route",choices=ROUTES,required=True)
+    p.add_argument("--route",choices=EXECUTION_ROUTES,required=True)
+    p.add_argument("--adaptive-policy",type=Path)
     a=p.parse_args()
-    run=build_run(read_json(a.manifest),a.expected_freeze_sha256,a.form,a.route,a.private,a.execution,a.expected_transcript_sha256,read_json(a.review))
+    run=build_run(read_json(a.manifest),a.expected_freeze_sha256,a.form,a.route,a.private,a.execution,a.expected_transcript_sha256,read_json(a.review),a.adaptive_policy)
     fd=os.open(a.output,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600)
     with os.fdopen(fd,"w",encoding="utf-8") as f:json.dump(run,f,indent=2,allow_nan=False)
 if __name__=="__main__":main()
