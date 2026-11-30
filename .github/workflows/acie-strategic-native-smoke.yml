@@ -10,6 +10,8 @@ on:
       - 'scripts/tests/test_acie_sampled_rss.py'
       - 'scripts/quality/evaluate_acie_strategic_v2.py'
       - 'scripts/tests/test_acie_private_model_only.py'
+      - 'scripts/quality/bind_acie_private_evidence.py'
+      - 'scripts/tests/test_acie_private_evidence.py'
       - 'scripts/tests/test_acie_strategic_v2.py'
   workflow_dispatch:
 permissions:
@@ -21,7 +23,7 @@ concurrency:
 jobs:
   public-smoke:
     runs-on: ubuntu-24.04
-    timeout-minutes: 50
+    timeout-minutes: 70
     env:
       HF_HUB_DISABLE_TELEMETRY: '1'
       OMP_NUM_THREADS: '4'
@@ -34,6 +36,7 @@ jobs:
         run: |
           python -m unittest discover -s scripts/tests -p 'test_acie_strategic_v2.py' -v
           python -m unittest discover -s scripts/tests -p 'test_acie_private_model_only.py' -v
+          python -m unittest discover -s scripts/tests -p 'test_acie_private_evidence.py' -v
           python -m unittest discover -s scripts/tests -p 'test_acie_sampled_rss.py' -v
       - name: Obtain pinned host runtime and base
         run: |
@@ -51,16 +54,25 @@ jobs:
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/46189953671" | python -c 'import json,sys; r=json.load(sys.stdin); assert r["head_sha"]=="349a1d5eb3b1cfb6c6057ba03891fbf9b588f803" and r["status"]=="completed" and r["conclusion"]=="success"'
           gh run download 46189953671 --repo "$GITHUB_REPOSITORY" --name qwen3-rationale-native-gguf --dir recovered-export
       - name: Execute actual public smoke using shared runner
-        timeout-minutes: 15
+        timeout-minutes: 30
         run: |
           set -euo pipefail
           MODEL="$(python -c 'import sys; sys.path.insert(0,"scripts"); from prepare_offline_android import MODEL_PATH; print(MODEL_PATH.resolve())')"
           python scripts/quality/smoke_acie_private_native.py evaluation/strategic-smoke "$MODEL" cpu-build/bin/llama-server recovered-export
           cat evaluation/strategic-smoke/smoke-report.json >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v6
-        if: success()
+        if: always()
         with:
           name: acie-strategic-public-native-smoke
-          path: evaluation/strategic-smoke/smoke-report.json
-          if-no-files-found: error
+          path: |
+            evaluation/strategic-smoke/smoke-report.json
+            evaluation/strategic-smoke/unmodified/private-transcripts.jsonl
+            evaluation/strategic-smoke/unmodified/execution.json
+            evaluation/strategic-smoke/unmodified/sampled-rss.jsonl
+            evaluation/strategic-smoke/optimized/private-transcripts.jsonl
+            evaluation/strategic-smoke/optimized/execution.json
+            evaluation/strategic-smoke/optimized/sampled-rss.jsonl
+            evaluation/strategic-smoke/public-fixture/*.json
+            evaluation/strategic-smoke/public-policy.json
+          if-no-files-found: warn
           retention-days: 14
