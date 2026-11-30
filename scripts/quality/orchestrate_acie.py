@@ -126,9 +126,6 @@ def inspect(api, repo, branch, sha, root, event_id=0):
     for workflow_id, (label, _) in WORKFLOWS.items():
         runs = api.request(f"actions/workflows/{workflow_id}/runs",
                            {"per_page": 5}).get("workflow_runs", [])
-        if event_id and not any(r.get("id") == event_id for r in runs):
-            # Event metadata is handled separately below, never executed.
-            pass
         for run in runs:
             if (run.get("head_repository") or {}).get("full_name") != repo:
                 continue
@@ -160,7 +157,7 @@ def inspect(api, repo, branch, sha, root, event_id=0):
                 "scope": "metadata and queue diagnostics; no acceptance or intelligence score"}
     digest = canonical_hash(snapshot)
     evidence_name = f"astra-orchestration-{sha[:12]}-{digest[:20]}"
-    marker = f"astra-queue-validation-{sha}"
+    marker = f"astra-queue-validation-attempt-{sha}"
     verify = (queue["available"] and
               not artifact_exists(api, marker))
     return snapshot, evidence_name, marker, verify, bool(not artifact_exists(api, evidence_name)), min(candidates, default=0)
