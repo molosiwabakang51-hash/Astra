@@ -80,10 +80,21 @@ def build_run(manifest,expected,form,route,private,execution,transcript_sha,revi
         symbolic_policy=read_json(policy_path)
         require(symbolic_policy_ok(symbolic_policy,c["context_tokens"]),"invalid symbolic policy")
         invoke=local_bridge(calculator_bridge,symbolic_policy["bridge_sha256"])
-    else:require(policy_path is None,"unexpected route policy")
+    else:
+        if policy_path is not None:
+            from run_acie_private_model_only import policy_ok
+            require(file_sha(policy_path)==c["policy_sha256"],"model-only policy identity mismatch")
+            require(policy_ok(read_json(policy_path),c["context_tokens"]),"invalid model-only policy")
     if route!="symbolic":require(calculator_bridge is None,"unexpected calculator bridge")
     meta=read_json(execution/"execution.json")
     require(isinstance(meta,dict) and meta.get("status")=="UNREVIEWED_NATIVE_OUTPUTS" and meta.get("route")==route and meta.get("form")==form and meta.get("configuration")==c and meta.get("freeze_sha256")==expected and type(meta.get("attempts")) is int and meta["attempts"]==200 and meta.get("transcript_sha256")==transcript_sha and meta.get("independent_rating") is None,"execution metadata mismatch")
+    if policy_path is not None:
+        spec=read_json(policy_path).get("native_profile")
+    else:spec=None
+    if spec is not None:
+        from acie_native_runtime_profile import validate_record
+        validate_record(meta.get("native_profile"),spec,c["runtime_sha256"])
+    else:require("native_profile" not in meta,"runtime profile requires frozen policy")
     plan=private_plan(private,planned[form,route])
     raw=read_transcripts(execution/"private-transcripts.jsonl",transcript_sha)
     require(isinstance(review,dict) and set(review)=={"form","route","freeze_sha256","transcript_sha256","attestations","cases"} and review["form"]==form and review["route"]==route and review["freeze_sha256"]==expected and review["transcript_sha256"]==transcript_sha,"review identity mismatch")
