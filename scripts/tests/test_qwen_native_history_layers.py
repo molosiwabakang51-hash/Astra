@@ -40,4 +40,21 @@ class LayerIsolationTests(unittest.TestCase):
         b=[dict(a[0],correct=False)]
         self.assertEqual(q.pair(a,b),dict(gains=0,losses=1))
         with self.assertRaises(ValueError):q.pair(a,[dict(b[0],prompt_sha256="q")])
+    def test_projection_factorial_preserves_early_and_other_factors(self):
+        raw=fixture();expected=q.exports.expected_tensors(tuple(range(20,28)))
+        meta,a=q.exports.parse(raw,expected)
+        for keep in ("attn_q","attn_v"):
+            buf,proof=q.projection_mask(raw,keep)
+            meta2,tensors=q.exports.parse(buf,expected)
+            self.assertEqual(meta,meta2)
+            self.assertEqual(len(proof["changed_factors"]),4)
+            self.assertEqual(proof["sha256"],hashlib.sha256(buf).hexdigest())
+            for k,v in a.items():
+                disabled=int(k.split(".")[1])>=24 and k.split(".")[2]!=keep and k.endswith(".lora_b")
+                self.assertEqual(tensors[k],bytes(len(v)) if disabled else v)
+    def test_projection_rejects_bad_group_and_truncated_file(self):
+        raw=fixture()
+        for keep in ("", "attn_k", None):
+            with self.assertRaises(ValueError):q.projection_mask(raw,keep)
+        with self.assertRaises(ValueError):q.projection_mask(raw[:-1],"attn_q")
 if __name__=="__main__":unittest.main()

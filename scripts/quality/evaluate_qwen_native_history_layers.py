@@ -40,12 +40,34 @@ def masked(raw,keep):
     return result,dict(retained_layers=list(keep),changed_factors=changed,
                        sha256=hashlib.sha256(result).hexdigest())
 
+PROJECTION_REPORT_SHA="7efb1440e634148f041a71f62dad4d8a4e36b86fc42348a692aa5299745f70ca"
+PROJECTION_SHA={"early_plus_late_q":"4017607241301efbb64a326e0c70765e6f37e94ee969e376d798950f4bca77c6",
+                "early_plus_late_v":"e8a6640cd6c9028fd30f5430f938e7146b75ebb262a685be22c36fbf4ea00eba"}
+PROJECTION_ARMS=("base","early_only","early_plus_late_q","early_plus_late_v","full","repeat_base")
+
+def projection_mask(raw,keep):
+    """Keep early q/v intact and add exactly one late projection group."""
+    if keep not in ("attn_q","attn_v"):raise ValueError("Invalid projection")
+    expected=exports.expected_tensors(tuple(range(20,28)))
+    metadata,original=exports.parse(raw,expected)
+    disabled={f"blk.{l}.{p}.weight.lora_b" for l in range(24,28)
+              for p in ("attn_q","attn_v") if p!=keep}
+    factors={k:bytes(len(v)) if k in disabled else v for k,v in original.items()}
+    header=raw[:len(raw)-sum(map(len,original.values()))]
+    result=header+b"".join(factors.values())
+    meta2,actual=exports.parse(result,expected)
+    changed={k for k in original if original[k]!=actual[k]}
+    if metadata!=meta2 or actual!=factors or len(result)!=len(raw) or changed!=disabled:
+        raise ValueError("Projection mask changed unexpected factors")
+    return result,dict(retained_early_layers=list(range(20,24)),retained_late_projection=keep,
+                       changed_factors=sorted(changed),sha256=hashlib.sha256(result).hexdigest())
+
 def pair(a,b):
     verify_identities(a,b)
     return dict(gains=sum(not x["correct"] and y["correct"] for x,y in zip(a,b,strict=True)),
                 losses=sum(x["correct"] and not y["correct"] for x,y in zip(a,b,strict=True)))
 
-def run(out,archive,binary):
+def run(out,archive,binary,projection_archive=None):
     from huggingface_hub import snapshot_download
     from transformers import AutoTokenizer
     out.mkdir(parents=True,exist_ok=False)
@@ -58,11 +80,26 @@ def run(out,archive,binary):
         raise ValueError("Wrong learned adapter")
     raw=full.read_bytes()
     paths={"full":full};evidence={"full":dict(sha256=file_digest(full))}
-    for name,keep in (("early_only",tuple(range(20,24))),("late_only",tuple(range(24,28)))):
+    arms=ARMS if projection_archive is None else PROJECTION_ARMS
+    previous=None
+    if projection_archive is not None:
+        previous=pinned_json(projection_archive/"report.json",PROJECTION_REPORT_SHA)
+        if previous["status"]!="COMPLETE_NATIVE_LAYER_ABLATION" or not previous["base_reproduced"] or previous["masks"]["full"]["sha256"]!=file_digest(full):
+            raise ValueError("Wrong prior layer experiment")
+        if previous["masks"]["early_only"]["sha256"]!=MASK_SHA["early_only"]:
+            raise ValueError("Wrong early archive mask")
+    groups=(("early_only",tuple(range(20,24))),("late_only",tuple(range(24,28)))) if previous is None else (("early_only",tuple(range(20,24))),)
+    for name,keep in groups:
         buf,evidence[name]=masked(raw,keep)
         if evidence[name]["sha256"]!=MASK_SHA[name]:raise ValueError("Unexpected independently verified mask digest")
         paths[name]=out/(name+".f32.gguf")
         paths[name].write_bytes(buf)
+    if previous is not None:
+        for name,keep in (("early_plus_late_q","attn_q"),("early_plus_late_v","attn_v")):
+            buf,evidence[name]=projection_mask(raw,keep)
+            if evidence[name]["sha256"]!=PROJECTION_SHA[name]:raise ValueError("Unexpected independent projection mask digest")
+            paths[name]=out/(name+".f32.gguf")
+            paths[name].write_bytes(buf)
     (out/"masks.json").write_text(json.dumps(evidence,indent=2)+"\n")
     local=Path(snapshot_download(repo_id=MODEL,revision=REVISION,allow_patterns=["*.json","*.txt","*.model"]))
     if local.name!=REVISION:raise ValueError("Wrong tokenizer revision")
@@ -156,7 +193,7 @@ def run(out,archive,binary):
         return results
 
     source=evaluate("base")
-    candidates={name:evaluate(name) for name in ARMS[1:4]}
+    candidates={name:evaluate(name) for name in arms[1:-1]}
     repeat=evaluate("repeat_base")
     if any(stable(source[k])!=stable(repeat[k]) for k in ("semantic","math","knowledge","correct_history","wrong_history")) or policy.stable_dialogues(source["live"])!=policy.stable_dialogues(repeat["live"]):
         raise RuntimeError("Repeated native base changed")
@@ -182,9 +219,15 @@ def run(out,archive,binary):
         comparisons_to_full={n:comparison(candidates["full"],v) for n,v in candidates.items() if n!="full"},
         base_reproduced=True,official_ai_rating=None,production_approved=False,
         scope="Public developmental ablation; zero B factors for one group at a time, no new training or independent score. Reused public native prompts, not evidence of unseen generalisation.")
+    if previous is not None:
+        report["status"]="COMPLETE_NATIVE_LATE_PROJECTION_FACTORIAL"
+        report["archived_layer_replay"]={n:archive_replay(source if n=="base" else candidates[n],previous["base"] if n=="base" else previous["candidates"][n]) for n in ("base","early_only","full")}
+        report["comparisons_to_early"]={n:comparison(candidates["early_only"],v) for n,v in candidates.items() if n!="early_only"}
+        report["scope"]="Public 2x2 late q/v factor ablation on fixed learned early q/v; same-run base repeat, archived layer replay, no new training or independent rating. Reused developmental cases, no production approval."
     (out/"report.json").write_text(json.dumps(report,indent=2,allow_nan=False)+"\n")
 
 if __name__=="__main__":
     p=argparse.ArgumentParser(description=__doc__)
     for n in ("output","archive","binary"):p.add_argument(n,type=Path)
-    a=p.parse_args();run(a.output,a.archive,a.binary)
+    p.add_argument("--projection-archive",type=Path)
+    a=p.parse_args();run(a.output,a.archive,a.binary,a.projection_archive)
