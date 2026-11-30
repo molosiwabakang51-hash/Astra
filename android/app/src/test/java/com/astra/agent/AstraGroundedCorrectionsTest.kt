@@ -91,4 +91,19 @@ class AstraGroundedCorrectionsTest {
             }
         }
     }
+
+    @Test fun thirdNearbyCorrectionSupersedesEarlierCorrection() {
+        val messages = listOf(
+            AstraChatArchive.Message("You", "Portfolio target is 20 percent."),
+            AstraChatArchive.Message("You", "Actually 30 percent."),
+            AstraChatArchive.Message("Astra", "Okay."),
+            AstraChatArchive.Message("You", "Correction: 40 percent."),
+            AstraChatArchive.Message("Astra", "Okay."),
+            AstraChatArchive.Message("You", "Correction: 50 percent.")
+        )
+        val result = checkNotNull(AstraGroundedCorrections.annotated(messages, 0, messages[0].text))
+        org.junit.Assert.assertTrue(result.contains("40 percent"))
+        org.junit.Assert.assertTrue(result.contains("50 percent"))
+        org.junit.Assert.assertFalse(result.contains("30 percent"))
+    }
 }

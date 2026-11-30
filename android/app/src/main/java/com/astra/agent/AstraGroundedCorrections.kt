@@ -60,8 +60,10 @@ internal object AstraGroundedCorrections {
             val entry = messages[index]
             if (entry.role != "You") continue
             if (!isCorrection(entry.text)) break
+            // Preserve the latest two corrections in the existing bounded
+            // window, rather than silently preferring the first two.
+            if (corrections.size == 2) corrections.removeAt(0)
             corrections.add(entry.text)
-            if (corrections.size == 2) break
         }
         if (corrections.isEmpty()) return null
         // Focus at the FINAL available original-text budget, not at 220
