@@ -1,0 +1,133 @@
+{
+  "schema_version": 1,
+  "baseline_commit": "1c75655a5f81a61bc9db20ddb26f21e53f12c5d3",
+  "note": "Seed record from automation audit; historical metrics are not fresh independent acceptance. Reconcile with latest main before advancing. Use existing ACIE ledger/issue #308 for experiment and requirement evidence.",
+  "sources": {
+    "canonical": "docs/acie-session-checklist.md",
+    "evaluation": "docs/acie-strategic-assessment-v2.md",
+    "release": "docs/stable-release-acceptance.md",
+    "queue": "engineering/task_queue.json",
+    "issue": 308,
+    "readiness_page": "https://chatgpt.com/space/page_3e4b1d817ffc819197336f4c77daf10b"
+  },
+  "limitations": [
+    {
+      "id": "L-001",
+      "owner": "E",
+      "status": "mitigation_implemented_verification_pending",
+      "cause": "Three finite workstream schedules ended on 30 November",
+      "mitigation": "Five existing automations updated to permanent hourly roles, staggered; measure actual outcomes over subsequent runs.",
+      "evidence": [
+        "automation 6afa134ef9288191b5993d0524b16fa6",
+        "automation 6af86fe628388191bc00942f8b3a2679",
+        "automation 6afa1352969081919e19678ee1f6d5fb",
+        "automation 6af9f12afe548191b3cc0a31628658b8",
+        "automation 6b09dc0cc4008191b2052d9ca343be47"
+      ],
+      "exit": "Five active recurring roles verified; effectiveness measured from actual completed work, not frequency alone."
+    },
+    {
+      "id": "L-002",
+      "owner": "B",
+      "status": "open",
+      "cause": "29 engineering checks include narrow contributions and investigations; bulk full-capability status not established",
+      "mitigation": "Reconcile actual scope through exclusive 119-ID queue, shared interfaces and end-to-end evidence.",
+      "evidence": [
+        "docs/acie-session-checklist.md"
+      ],
+      "exit": "Evidence-backed per-ID functional implementation and verification; no automatic checkmark."
+    },
+    {
+      "id": "L-003",
+      "owner": "D",
+      "status": "external_dependency",
+      "cause": "Independent private material and custodian unavailable",
+      "mitigation": "Execute actual public diagnostics and use existing strategic v2 private harness; prepare blinded package without accessing rubrics.",
+      "evidence": [
+        "docs/acie-strategic-assessment-v2.md"
+      ],
+      "exit": "Externally frozen, independently graded actual results on all required routes and forms."
+    },
+    {
+      "id": "L-004",
+      "owner": "C",
+      "status": "external_dependency",
+      "cause": "Actual physical Android measurements unavailable",
+      "mitigation": "Reuse current diagnostic mode, extend redacted export and run available host/emulator/native checks.",
+      "evidence": [
+        "docs/stable-release-acceptance.md"
+      ],
+      "exit": "Pinned APK/model offline physical-device evidence collected and verified."
+    },
+    {
+      "id": "L-005",
+      "owner": "A",
+      "status": "open",
+      "cause": "Recent candidate neural adaptations degraded or failed to improve diagnostic accuracy",
+      "mitigation": "Recover #636/#637 exact artifacts, reject production activation, use different justified hypotheses and paired retention evaluation.",
+      "evidence": [
+        "https://github.com/molosiwabakang51-hash/Astra/pull/636",
+        "https://github.com/molosiwabakang51-hash/Astra/pull/637"
+      ],
+      "exit": "Replicable generalisation improvement with acceptable retention and native transfer."
+    },
+    {
+      "id": "L-006",
+      "owner": "E",
+      "status": "open",
+      "cause": "Historical conversation and live execution coverage incomplete",
+      "mitigation": "Consolidate owner directives, maintain current ledger/issue and exact handoffs; record inaccessible material.",
+      "evidence": [
+        "https://github.com/molosiwabakang51-hash/Astra/issues/308"
+      ],
+      "exit": "Recoverable requirements traced to canonical IDs and evidence; disclose remaining gaps."
+    },
+    {
+      "id": "L-007",
+      "owner": "D",
+      "status": "open",
+      "cause": "Complete integrated-engine validation absent",
+      "mitigation": "Evaluate real end-to-end host path and expand coverage in coordination with B; preserve raw results and failures.",
+      "evidence": [
+        "docs/acie-strategic-assessment-v2.md"
+      ],
+      "exit": "Actual integrated route E runs with frozen configuration and required independent assessment."
+    }
+  ],
+  "defect_policy": {
+    "note": "Use existing issue tracker for defects. No duplicated defect records or fabricated resolved defects.",
+    "fields": [
+      "issue_id",
+      "owner",
+      "severity",
+      "requirement_ids",
+      "reproduction",
+      "root_cause",
+      "correction_checkpoint",
+      "status",
+      "evidence"
+    ],
+    "critical": "Block dependent work on security, data loss, critical inference, invalid evidence and architectural breakage."
+  },
+  "productivity": {
+    "note": "Measure per completed run; no estimates substituted for measured outcomes.",
+    "fields": [
+      "automation_run_id",
+      "task_id",
+      "commit_sha",
+      "pr",
+      "workflow_ids",
+      "complete_capabilities_evidenced",
+      "new_test_results",
+      "experiments_completed",
+      "paired_neural_change",
+      "regressions",
+      "defects_resolved",
+      "limitations_mitigated",
+      "continuation"
+    ],
+    "historical_engineering_checked": 29,
+    "historical_formal_accepted": 0,
+    "independent_rating": "NOT ESTABLISHED"
+  }
+}
