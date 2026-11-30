@@ -122,6 +122,12 @@ internal object AstraCognitiveReview {
 
     fun resolve(raw: String, history: List<AstraChatArchive.Message>): Result {
         val submitted = raw.trim()
+        if (submitted.startsWith("Verify this bounded problem:", ignoreCase = true) ||
+            submitted.startsWith("Check this bounded problem:", ignoreCase = true)) {
+            val checked = AstraBoundedProblemVerifier.verify(submitted.substringAfter(':').trim())
+                ?: return Result.Local("Unsupported or incomplete bounded problem. Submit exact modular congruences, simultaneous modular recurrence, or a selection task: Select items: A(3,5), B(4,8); budget 4. Maximize value; return maximum value. No independent check performed.")
+            return Result.Local(checkNotNull(AstraBoundedProblemVerifier.report(checked)))
+        }
         if (submitted.startsWith("Verify this implication argument:", ignoreCase = true) ||
             submitted.startsWith("Check this implication argument:", ignoreCase = true)) {
             val checked = AstraImplicationVerifier.verify(submitted.substringAfter(':').trim())
@@ -224,6 +230,10 @@ internal object AstraCognitiveReview {
             request.matches(original) || AstraInterruptedReply.isIncomplete(answer) ||
             answer.startsWith(HEADER) || answer.startsWith("ASTRA //")
         ) return Result.Local("No complete original answer to audit. Ask the question again.")
+        AstraBoundedProblemVerifier.verify(original)?.let { checked ->
+            AstraBoundedProblemVerifier.report(checked, answer)?.let { return Result.Local(it) }
+            return referenceOnly(checkNotNull(AstraBoundedProblemVerifier.report(checked)))
+        }
         // Three-valued truth of an explicit owner-authored single-object query.
         // Do not infer a logical translation from an assistant's explanation.
         AstraImplicationVerifier.verify(original)?.let { checked ->
