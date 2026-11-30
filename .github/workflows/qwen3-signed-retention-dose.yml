@@ -1,0 +1,62 @@
+name: Qwen3 signed retention dose isolation
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/qwen3-signed-retention-dose.yml'
+      - 'scripts/quality/evaluate_qwen_signed_retention_dose.py'
+      - 'scripts/tests/test_qwen_signed_retention_dose.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: astra-signed-retention-dose-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  evaluate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    env:
+      HF_HUB_DISABLE_TELEMETRY: '1'
+      TOKENIZERS_PARALLELISM: 'false'
+      OMP_NUM_THREADS: '4'
+      MKL_NUM_THREADS: '4'
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Verify training contracts
+        run: python -m unittest discover -s scripts/tests -p test_qwen_signed_retention_dose.py -v
+      - name: Recover exact completed witness training artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/46420452453" | python -c 'import json,sys; r=json.load(sys.stdin); assert r["head_sha"]=="80f402276821655a16bce835e5b37480462bcec9" and r["status"]=="completed" and r["conclusion"]=="success"'
+          gh run download 46420452453 --repo "$GITHUB_REPOSITORY" --name qwen3-logic-witness-checkpoints --dir recovered-witness
+          gh run download 46420452453 --repo "$GITHUB_REPOSITORY" --name qwen3-logic-witness-results --dir recovered-results
+      - name: Recover exact completed continuation artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/46478653919" | python -c 'import json,sys; r=json.load(sys.stdin); assert r["head_sha"]=="18ea476cf2114c4c5fc6d28d318253f96423250c" and r["conclusion"]=="success"'
+          gh run download 46478653919 --repo "$GITHUB_REPOSITORY" --name qwen3-signed-label-margin-results --dir recovered-continuation
+          echo 'c81b3f863341b28161de203807ba13c19aaa58aef6dff2f56f8aee3291a6c130  recovered-continuation/report.json' | sha256sum -c -
+      - name: Install pinned CPU dependencies
+        run: |
+          python -m pip install --index-url https://download.pytorch.org/whl/cpu torch==2.7.1
+          python -m pip install transformers==4.52.4 peft==0.15.2 accelerate==1.7.0 huggingface-hub==0.32.4 safetensors==0.5.3 numpy==2.2.6
+          python -m pip check
+      - name: Actual fixed-checkpoint inference dose comparison
+        timeout-minutes: 275
+        run: python scripts/quality/evaluate_qwen_signed_retention_dose.py evaluation/signed-retention-dose recovered-witness recovered-results/report.json recovered-continuation
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: qwen3-signed-retention-dose-results
+          path: evaluation/signed-retention-dose/
+          if-no-files-found: warn
+          retention-days: 14
