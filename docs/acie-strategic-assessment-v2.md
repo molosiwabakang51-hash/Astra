@@ -56,3 +56,27 @@ The audit validates every committed raw rubric digest, exact directory coverage,
 ### Extended conversation execution
 
 The model-only runner and binder accept up to 32 user turns per committed case, preserving the raw rubric byte limit, context checks and frozen policy. No truncation or reference-answer injection is used; any context exhaustion or incomplete response ends the attempt and must receive zero credit. Public native smoke adds a separate 24-turn conversation in both model-only routes, retaining actual generated responses, counts and failures without accuracy grading. These smoke outputs are public synthetic material only; private acceptance output must never be uploaded to CI. This is transport evidence, not independent long-context or handset acceptance.
+
+
+## Optional prospective batch execution for model-only routes
+
+For a 200-case form, the reviewer may choose ten contiguous 20-case batches in original manifest order. This changes the execution condition to a fresh native process per batch, not the rubric, route or credits. Freeze this choice for all compared model-only routes before inference. Use a private dedicated batch directory on isolated reviewer hardware. The plan command outputs a canonical JSON SHA-256 that the reviewer must retain externally before running:
+
+```sh
+python scripts/quality/run_acie_private_batches.py private-freeze.json --expected-freeze-sha256 MANIFEST_DIGEST plan --form A --route unmodified private-batch-plan.json
+```
+
+For each index 0 through 9, execute the same verified policy, runtime and base model. For the optimized route use its separately committed plan and supply `--adapter` with the exact frozen adapter. In the examples BATCH_INDEX is an integer and PLAN_DIGEST is the externally retained plan commitment.
+
+```sh
+python scripts/quality/run_acie_private_batches.py private-freeze.json --expected-freeze-sha256 MANIFEST_DIGEST run private-batch-plan.json --expected-plan-sha256 PLAN_DIGEST private-rubrics private-batches --index BATCH_INDEX --policy private-policy.json --model qwen.gguf --binary llama-server
+python scripts/quality/run_acie_private_batches.py private-freeze.json --expected-freeze-sha256 MANIFEST_DIGEST seal private-batch-plan.json --expected-plan-sha256 PLAN_DIGEST private-rubrics private-batches --index BATCH_INDEX private-seal.json
+```
+
+Externally retain each seal immediately after execution, before grading. A seal records hashes of exact execution metadata and transcript bytes, number of attempts and failures, and the plan digest. Preserve the ten seals in index order in a separate private ledger JSON with keys `protocol` (ACIE-strategic-v2-model-only-batches-v1), `plan_sha256`, `sealed_batches` (array of the ten seal objects). Externally commit its canonical JSON digest (sorted keys, compact separators, SHA-256). Assemble only after all ten batches are sealed:
+
+```sh
+python scripts/quality/run_acie_private_batches.py private-freeze.json --expected-freeze-sha256 MANIFEST_DIGEST assemble private-batch-plan.json --expected-plan-sha256 PLAN_DIGEST private-rubrics private-batches private-ledger.json --expected-ledger-sha256 LEDGER_DIGEST private-assembled
+```
+
+The assembled transcript preserves every original line byte, ordered case and failure, and is compatible with the existing review binder. Retain the lineage JSON and externally commit the assembled transcript before grading. No partial run receives a rating. Existing batch directories cannot be overwritten or retried. If a process is interrupted mid-batch, retain the incomplete evidence and stop acceptance for that form; the independent reviewer must prospectively resolve the interruption policy or establish a new freeze, never select a favourable retry. Other untouched batches may continue but cannot make the interrupted form complete. This wrapper intentionally disables optional sampled RSS; collect required per-case resource evidence independently. No custody, reviewer independence, grading or physical-device certification is established by the wrapper. Do not upload private artifacts to CI.
