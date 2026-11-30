@@ -16,7 +16,7 @@ import urllib.request
 from evaluate_acie_strategic_v2 import (index_manifest,manifest_digest,read_json,require,HEX,matches)
 
 ROUTES=("unmodified","optimized")
-EXECUTION_ROUTES=ROUTES+("adaptive",)
+EXECUTION_ROUTES=ROUTES+("adaptive","symbolic")
 POLICY_KEYS={"system","max_new_tokens","temperature","top_k","top_p","min_p","seed","enable_thinking","threads"}
 PORT=18766
 MAX_RUBRIC=65536
@@ -107,7 +107,7 @@ def execute_case(request,case,turns,p,context,scale):
         elapsed_ms=round((time.monotonic()-start)*1000),native_generated=bool(outputs),assisted=False,
         expected_turns=len(turns),completed_turns=sum(x["stop"]=="eos" and not x["truncated"] and bool(x["text"].strip()) for x in outputs))
 
-def run(manifest,expected,form,route,private,policy_path,model,binary,adapter,out,*,sample_rss=False):
+def run(manifest,expected,form,route,private,policy_path,model,binary,adapter,out,*,sample_rss=False,calculator_bridge=None):
     require(form in ("A","B") and route in EXECUTION_ROUTES,"unsupported execution route")
     require(matches(HEX,expected) and manifest_digest(manifest)==expected,"external commitment mismatch")
     configs,planned=index_manifest(manifest);c=configs[route]
@@ -118,11 +118,14 @@ def run(manifest,expected,form,route,private,policy_path,model,binary,adapter,ou
     if route=="adaptive":
         from acie_private_adaptive import adaptive_policy_ok
         require(adaptive_policy_ok(p,c["context_tokens"]),"invalid frozen adaptive policy")
+    elif route=="symbolic":
+        from acie_private_symbolic import policy_ok as symbolic_policy_ok
+        require(symbolic_policy_ok(p,c["context_tokens"]),"invalid frozen symbolic policy")
     else:require(policy_ok(p,c["context_tokens"]),"invalid frozen policy")
     cases=private_plan(private,planned[form,route])
-    return _execute_committed(cases,p,c,expected,form,route,policy_path,model,binary,adapter,out,sample_rss=sample_rss)
+    return _execute_committed(cases,p,c,expected,form,route,policy_path,model,binary,adapter,out,sample_rss=sample_rss,calculator_bridge=calculator_bridge)
 
-def _execute_committed(cases,p,c,expected,form,route,policy_path,model,binary,adapter,out,*,sample_rss=False):
+def _execute_committed(cases,p,c,expected,form,route,policy_path,model,binary,adapter,out,*,sample_rss=False,calculator_bridge=None):
     """Shared native execution core; only run() enforces the full private manifest."""
     # Keep sensitive outputs local and never overwrite. Reviewer must run on
     # an isolated host; --offline and loopback do not prove airplane mode.
@@ -133,6 +136,12 @@ def _execute_committed(cases,p,c,expected,form,route,policy_path,model,binary,ad
     executor=execute_case
     if route=="adaptive":
         from acie_private_adaptive import execute_case as executor
+    if route=="symbolic":
+        from acie_private_symbolic import execute_case as symbolic_execute,local_bridge,policy_ok as symbolic_policy_ok
+        from functools import partial
+        require(symbolic_policy_ok(p,c["context_tokens"]),"invalid symbolic execution policy")
+        executor=partial(symbolic_execute,invoke=local_bridge(calculator_bridge,p["bridge_sha256"]))
+    else:require(calculator_bridge is None,"unexpected calculator bridge")
     out.mkdir(parents=True,exist_ok=False,mode=0o700)
     api_key=secrets.token_urlsafe(32)
     # Reject redirects; private prompt data must stay on this exact endpoint.
@@ -194,6 +203,7 @@ def _execute_committed(cases,p,c,expected,form,route,policy_path,model,binary,ad
                     resource.flush()
         require(file_sha(model)==c["base_sha256"] and file_sha(binary)==c["runtime_sha256"] and file_sha(policy_path)==c["policy_sha256"],"frozen files changed")
         if adapter is not None:require(file_sha(adapter)==c["adapter_sha256"],"adapter changed")
+        if route=="symbolic":require(file_sha(calculator_bridge)==p["bridge_sha256"],"calculator bridge changed")
         meta=dict(status="UNREVIEWED_NATIVE_OUTPUTS",route=route,form=form,configuration=c,freeze_sha256=expected,
             attempts=len(cases),transcript_sha256=file_sha(out/"private-transcripts.jsonl"),independent_rating=None,
             peak_ram_bytes=None,resource_note="Reviewer must collect per-case peak RAM and verify isolation. No automatic credits.")
@@ -216,6 +226,7 @@ def main():
     a.add_argument("--route",choices=EXECUTION_ROUTES,required=True)
     a.add_argument("--adapter",type=Path)
     a.add_argument("--sample-rss",action="store_true",help="Optional local Linux sampled native RSS lower bounds; no automatic rating.")
+    a.add_argument("--calculator-bridge",type=Path)
     p=a.parse_args()
-    run(read_json(p.manifest),p.expected_freeze_sha256,p.form,p.route,p.private,p.policy,p.model,p.binary,p.adapter,p.output,sample_rss=p.sample_rss)
+    run(read_json(p.manifest),p.expected_freeze_sha256,p.form,p.route,p.private,p.policy,p.model,p.binary,p.adapter,p.output,sample_rss=p.sample_rss,calculator_bridge=p.calculator_bridge)
 if __name__=="__main__":main()
