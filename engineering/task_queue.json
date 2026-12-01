@@ -281,9 +281,12 @@
       ],
       "dependencies": [],
       "objective": "Advance existing strategic v2 execution, freeze methodology, run available benchmarks and paired regression/retention tests.",
-      "status": "queued",
-      "evidence": [],
-      "continuation": "Inspect current main, recover existing equivalent branches/PRs and verify actual remaining scope before claiming."
+      "status": "active",
+      "evidence": [
+        "engineering/batch/D-evaluation commit 0360fe52634845aa9eafee4e74dc0af838a90286: private A-D native readback and model-only binder token budget; 1,161 Python tests passed in the pinned CPU research environment.",
+        "Public ARC/BoolQ PR #645 owns external benchmark coverage; exact-head run 46527486539 succeeded. Raw artifacts 15431750080 and 15431795794 were identified; byte access remains blocked by managed egress."
+      ],
+      "continuation": "Review the existing strategic native smoke workflow on this branch and record exact-head results. Recover a verified pinned GGUF and authorized artifact bytes for local replay. Full integrated route E, physical route F and the external custodian/frozen private forms remain pending. Do not infer formal acceptance from passing contract tests."
     },
     {
       "id": "D-physical-acceptance",
