@@ -5,7 +5,7 @@ revisions remain local, and every attempted turn retains a selection trace.
 This is experimental adaptive inference, not independent answer verification.
 """
 import time
-from run_acie_private_model_only import policy_ok,response,require,POLICY_KEYS
+from run_acie_private_model_only import policy_ok,committed_response,require,POLICY_KEYS
 from qwen_selective_revision import complete,safe_draft,duplicate_line,revision_messages
 
 STRATEGY="bounded-intrinsic-revision-v1"
@@ -47,7 +47,7 @@ def generate(request,messages,p,context,cap,seed):
         repeat_penalty=1.,presence_penalty=0.,frequency_penalty=0.,seed=seed,cache_prompt=False,stream=False,ignore_eos=False,
         lora=[{"id":0,"scale":1.}])
     before=time.monotonic()
-    row=response(request("/completion",payload),dict(p,max_new_tokens=cap))
+    row=committed_response(request("/completion",payload),dict(p,max_new_tokens=cap),payload)
     require(row["tokens"]<=cap,"native budget exceeded")
     row["elapsed_ms"]=round((time.monotonic()-before)*1000)
     return row

@@ -2,6 +2,7 @@ import copy,hashlib,json,pathlib,sys,tempfile,unittest
 sys.path.insert(0,str(pathlib.Path(__file__).resolve().parents[1]/"quality"))
 import bind_acie_private_evidence as q
 from test_acie_strategic_v2 import fixture
+from test_acie_private_model_only import P
 
 class BindingTests(unittest.TestCase):
     def setUp(self):
@@ -58,6 +59,27 @@ class BindingTests(unittest.TestCase):
         with self.assertRaises(ValueError):q.strict_line(b'{"x":NaN}')
         self.review["cases"].pop()
         with self.assertRaises(ValueError):self.build()
+    def test_bound_model_only_policy_limits_transcript_tokens(self):
+        policy = self.root / "policy.json"
+        policy.write_text(json.dumps(P))
+        sha = hashlib.sha256(policy.read_bytes()).hexdigest()
+        for route in ("optimized", "unmodified"):
+            self.m["configurations"][route]["policy_sha256"] = sha
+        self.freeze = q.manifest_digest(self.m)
+        # The runner allows the pinned server an eight-token accounting margin.
+        self.rows[0]["outputs"][0]["tokens"] = P["max_new_tokens"] + 8
+        self.write()
+
+        def bind():
+            return q.build_run(self.m, self.freeze, "A", "unmodified", self.private,
+                               self.root, self.sha, self.review, policy)
+
+        self.assertEqual(bind()["cases"][0]["outcome"], "complete")
+        self.rows[0]["outputs"][0]["tokens"] += 1
+        self.write()
+        with self.assertRaisesRegex(ValueError, "token"):
+            bind()
+
     def test_extended_attempt_binding_and_late_failure(self):
         c=self.plan[0];turns=[f"private turn {i}" for i in range(24)]
         raw=json.dumps(dict(variant_id=c["variant_id"],user_turns=turns,rubric="private criteria")).encode()

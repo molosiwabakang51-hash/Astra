@@ -3,7 +3,7 @@ from unittest.mock import patch
 sys.path.insert(0,str(pathlib.Path(__file__).resolve().parents[1]/"quality"))
 import acie_private_symbolic as q
 from bind_acie_private_evidence import validate_attempt,build_run
-from test_acie_private_model_only import P,CASE
+from test_acie_private_model_only import P,CASE,generation_settings
 from test_acie_strategic_v2 import fixture
 import evaluate_acie_strategic_v2 as v
 POLICY=dict(P,strategy=q.SYMBOLIC,bridge_sha256="a"*64,max_new_tokens=96)
@@ -26,7 +26,7 @@ class SymbolicTests(unittest.TestCase):
             if x is None:raise OSError("fixture")
             text,n,stop=x
             return dict(content=text,tokens_predicted=n,stop_type=stop,truncated=False,
-                generation_settings=dict(temperature=0.,top_k=1,top_p=1.,min_p=0.,n_predict=p["n_predict"]))
+                generation_settings=generation_settings(p))
         row=q.execute_case(request,CASE,turns,POLICY,4096,1.,tool)
         validate_attempt(q.validate_trace(row,turns,POLICY,4096,invoke),CASE,turns,allow_assisted=True)
         return row,calls,messages
