@@ -11,6 +11,13 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 ID_RE = re.compile(r"^- \[([ xX])\] (ACIE-\d{3}) (.+)$", re.MULTILINE)
 OWNERS = frozenset("ABCD")
+WORKSTREAMS = frozenset("ABCDEFG")
+# Existing automation owner IDs and stable task IDs stay unchanged. Seven
+# strategic workstreams are a disjoint operational view, not new scheduled jobs.
+STREAM_BY_TASK = {"A-neural-reasoning":"A","A-neural-adaptation":"A",
+    "B-semantics":"B","B-control-reasoning":"B","B-tools":"B","B-conversation":"B",
+    "B-memory":"C","B-knowledge":"C","C-native-runtime":"D","C-physical-runtime":"D",
+    "B-verification":"E","D-domain-validation":"F","D-evaluation":"F","D-physical-acceptance":"F"}
 STATUSES = {"queued", "active", "blocked", "done"}
 EXPECTED = {f"ACIE-{i:03}" for i in range(1, 120)}
 
@@ -85,20 +92,27 @@ def validate(queue, canonical):
     return tasks
 
 
-def plan(queue, canonical, owner):
+def plan(queue, canonical, owner, workstream=None):
     if owner not in OWNERS | {"E"}:
         raise ValueError("unknown owner")
     tasks = validate(queue, canonical)
+    if workstream is not None and (workstream not in WORKSTREAMS or owner != "E"):
+        raise ValueError("workstream selection requires integration-owner view")
+    if set(tasks) != set(STREAM_BY_TASK):
+        raise ValueError("strategic workstream mapping requires reconciliation")
     selected = []
     for key, task in tasks.items():
         if owner != "E" and task["owner"] != owner:
+            continue
+        stream = STREAM_BY_TASK[key]
+        if workstream not in (None, "G", stream):
             continue
         waiting = [d for d in task["dependencies"] if tasks[d]["status"] != "done"]
         state = task["status"]
         if state == "queued":
             state = "dependency_wait" if waiting else "ready"
         selected.append({
-            "id": key, "owner": task["owner"], "priority": task["priority"],
+            "id": key, "owner": task["owner"], "workstream": stream, "priority": task["priority"],
             "state": state, "waiting_for": waiting,
             "scope_count": len(task["requirements"]),
             "engineering_checked_in_scope": sum(canonical[r]["engineering_checked"] for r in task["requirements"]),
@@ -109,7 +123,8 @@ def plan(queue, canonical, owner):
     rank = {"active": 0, "ready": 1, "blocked": 2, "dependency_wait": 3, "done": 4}
     selected.sort(key=lambda x: (rank[x["state"]], x["priority"], x["id"]))
     return {
-        "owner": owner, "canonical_count": len(canonical),
+        "owner": owner, "workstream": workstream, "canonical_count": len(canonical),
+        "workstream_note": "G is coordination across A-F; existing automation owner E is retained. No duplicate task ownership or additional scheduling.",
         "engineering_checked": sum(r["engineering_checked"] for r in canonical.values()),
         "formal_acceptance": "not inferred from this ledger",
         "note": "Task scope and dependency handoff are not completed capability or acceptance. Review live branches, PRs and artifacts before acting.",
@@ -120,12 +135,13 @@ def plan(queue, canonical, owner):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--owner", choices=list("ABCDE"), default="E")
+    parser.add_argument("--workstream", choices=list("ABCDEFG"), help="Seven-workstream operational view; use with default integration owner E")
     parser.add_argument("--root", type=Path, default=ROOT)
     args = parser.parse_args()
     try:
         canonical = read_canonical((args.root / "docs/acie-session-checklist.md").read_text(encoding="utf-8"))
         queue = json.loads((args.root / "engineering/task_queue.json").read_text(encoding="utf-8"))
-        print(json.dumps(plan(queue, canonical, args.owner), indent=2))
+        print(json.dumps(plan(queue, canonical, args.owner, args.workstream), indent=2))
     except (ValueError, KeyError, TypeError, OSError) as error:
         parser.exit(2, f"coordination validation failed: {error}\n")
 
