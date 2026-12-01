@@ -42,6 +42,7 @@ class BulkStageTests(unittest.TestCase):
         with self.assertRaises(ValueError):a.audit(self.ledger,bad)
     def test_critical_deferral_rejected(self):
         bad=copy.deepcopy(self.register)
-        bad["defects"][-1]["status"]="deferred"
+        critical=next(d for d in bad["defects"] if d["id"]=="D-ACIE-INDEPENDENCE")
+        critical["status"]="deferred"
         with self.assertRaises(ValueError):a.audit(self.ledger,bad)
 if __name__=="__main__":unittest.main()
