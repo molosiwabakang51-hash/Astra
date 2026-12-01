@@ -58,8 +58,8 @@ class AstraDeviceDiagnosticsTest {
             availableRamBytes = 3L * 1024 * 1024 * 1024,
             totalRamBytes = 8L * 1024 * 1024 * 1024,
             maxJavaHeapBytes = 256L * 1024 * 1024,
-            bundledModelBytes = 484L * 1024 * 1024,
-            extractedModelBytes = null,
+            bundledModelBytes = null,
+            privateModelBytes = null,
             selfTestResult = "NOT RUN",
             installedBaseApkBytes = 65_090_210L
         )
@@ -73,7 +73,7 @@ class AstraDeviceDiagnosticsTest {
         assertFalse(report.contains("/data/user/0"))
         assertTrue(report.contains("Supported ABIs: arm64-v8a"))
         assertTrue(report.contains("Free app storage: 5.00 GiB"))
-        assertTrue(report.contains("Private compact candidate: Unavailable"))
+        assertTrue(report.contains("Qwen3 1.7B model bundled in APK: Unavailable"))
         assertTrue(report.contains("Private 1.7B candidate: Unavailable"))
         assertTrue(report.contains("Model last loaded: Not verified in this session"))
         assertTrue(report.contains("Language spot checks: NOT RUN"))
@@ -84,24 +84,35 @@ class AstraDeviceDiagnosticsTest {
         assertFalse(report.contains("saved text:"))
     }
 
-    @Test fun reportNeverPretendsAdvancedSessionUsedCompactModel() {
+    @Test fun reportLabelsPinnedBundledAndPrivateWeightsWithoutObsoleteCandidate() {
         val snapshot = AstraDeviceDiagnostics.Snapshot(
             version = "0.12.1", manufacturer = "Example", model = "ARM64",
             androidRelease = "16", sdk = 36,
             supportedAbis = listOf("arm64-v8a"),
             freeStorageBytes = null, availableRamBytes = null,
             totalRamBytes = null, maxJavaHeapBytes = null,
-            bundledModelBytes = 520_000_000L,
-            extractedModelBytes = 520_000_000L,
+            bundledModelBytes = 1_258_291_200L,
+            privateModelBytes = 1_288_490_188L,
             selfTestResult = "PASS (1500 ms)",
             loadedModelName = "Qwen3 1.7B · Q4_K_M",
-            advancedCandidateBytes = 1_275_000_000L,
             languageBenchmarkResult = "RECORDED (5/7 narrow checks; not a general AI score)"
         )
         val report = AstraDeviceDiagnostics.render(snapshot)
         assertTrue(report.contains("Model last loaded: Qwen3 1.7B"))
-        assertTrue(report.contains("Compact model bundled in APK:"))
-        assertTrue(report.contains("Private 1.7B candidate:"))
+        val modelFileLines = report.lineSequence().filter {
+            it.startsWith("Qwen3 1.7B model bundled") || it.startsWith("Private ")
+        }.toList()
+        assertEquals(listOf(
+            "Qwen3 1.7B model bundled in APK: 1.17 GiB",
+            "Private 1.7B candidate: 1.20 GiB"
+        ), modelFileLines)
+        assertFalse(report.contains("compact", ignoreCase = true))
+        assertFalse(report.contains("0.6B"))
+        val unverified = AstraDeviceDiagnostics.render(snapshot.copy(
+            loadedModelName = "/data/user/0/private.gguf"
+        ))
+        assertTrue(unverified.contains("Model last loaded: Not verified in this session"))
+        assertFalse(unverified.contains("/data/user/0"))
         assertTrue(report.contains("Language spot checks: RECORDED (5/7"))
         assertTrue(report.contains("sizes are not integrity or inference proof"))
     }
@@ -113,7 +124,7 @@ class AstraDeviceDiagnosticsTest {
             supportedAbis = listOf("arm64-v8a"),
             freeStorageBytes = null, availableRamBytes = null,
             totalRamBytes = null, maxJavaHeapBytes = null,
-            bundledModelBytes = null, extractedModelBytes = null,
+            bundledModelBytes = null, privateModelBytes = null,
             selfTestResult = "NOT RUN",
             previousInferenceCheckpoint =
                 "CHECKPOINT PRESENT (token generation). " +
@@ -131,8 +142,7 @@ class AstraDeviceDiagnosticsTest {
     @Test fun onlyKnownModelLabelsMayBeShared() {
         assertEquals("Qwen3 1.7B · Q4_K_M",
             AstraDeviceDiagnostics.verifiedLoadedName("Qwen3 1.7B · Q4_K_M"))
-        assertEquals("Qwen3 0.6B · Q4_K_M",
-            AstraDeviceDiagnostics.verifiedLoadedName("Qwen3 0.6B · Q4_K_M"))
+        assertEquals(null, AstraDeviceDiagnostics.verifiedLoadedName("Qwen3 0.6B · Q4_K_M"))
         assertEquals(null, AstraDeviceDiagnostics.verifiedLoadedName(
             "/data/user/0/com.astra.agent/secrets/private.gguf"))
         assertEquals(null, AstraDeviceDiagnostics.verifiedLoadedName("Custom model"))

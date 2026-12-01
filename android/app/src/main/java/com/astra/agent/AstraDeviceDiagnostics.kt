@@ -27,10 +27,9 @@ internal object AstraDeviceDiagnostics {
         val totalRamBytes: Long?,
         val maxJavaHeapBytes: Long?,
         val bundledModelBytes: Long?,
-        val extractedModelBytes: Long?,
+        val privateModelBytes: Long?,
         val selfTestResult: String,
         val loadedModelName: String? = null,
-        val advancedCandidateBytes: Long? = null,
         val languageBenchmarkResult: String = "NOT RUN",
         val installedBaseApkBytes: Long? = null,
         val previousInferenceCheckpoint: String = "NONE RECORDED"
@@ -62,21 +61,15 @@ internal object AstraDeviceDiagnostics {
         // The model is stored uncompressed inside the APK. openFd() reads its
         // metadata without allocating hundreds of megabytes in RAM.
         val assetBytes = runCatching {
-            appContext.assets.openFd(AstraOnDeviceBrain.ASSET_NAME).use {
+            appContext.assets.openFd(AstraModelImport.ADVANCED_NAME).use {
                 it.length
             }
         }.getOrNull()?.takeIf { it > 0L }
 
-        val privateModel = File(
-            File(appContext.noBackupFilesDir, "offline-models"),
-            AstraOnDeviceBrain.ASSET_NAME
-        )
-        val extractedBytes = if (privateModel.isFile) {
-            privateModel.length()
-        } else null
-        val advancedCandidate = File(
-            File(appContext.noBackupFilesDir, "offline-models"),
-            AstraModelImport.ADVANCED_NAME
+        // Inspect the active path without restoring an interrupted import
+        // or modifying the previous model.
+        val privateModelBytes = File(
+            AstraModelImport.modelDirectory(appContext), AstraModelImport.ADVANCED_NAME
         ).takeIf { it.isFile }?.length()
 
         return Snapshot(
@@ -91,10 +84,9 @@ internal object AstraDeviceDiagnostics {
             totalRamBytes = memory?.totalMem,
             maxJavaHeapBytes = Runtime.getRuntime().maxMemory(),
             bundledModelBytes = assetBytes,
-            extractedModelBytes = extractedBytes,
+            privateModelBytes = privateModelBytes,
             selfTestResult = summarizeSelfTest(selfTestStatus),
             loadedModelName = verifiedLoadedName(loadedModelName),
-            advancedCandidateBytes = advancedCandidate,
             languageBenchmarkResult = summarizeLanguageBenchmark(languageBenchmarkStatus),
             installedBaseApkBytes = baseApkBytes,
             previousInferenceCheckpoint = AstraInferenceCheckpoint.diagnosticStatus(appContext)
@@ -106,9 +98,7 @@ internal object AstraDeviceDiagnostics {
      * Never interpolate model paths or arbitrary model output here.
      */
     fun verifiedLoadedName(candidate: String?): String? =
-        candidate?.takeIf { it in setOf(
-            "Qwen3 0.6B · Q4_K_M", "Qwen3 1.7B · Q4_K_M"
-        ) }
+        candidate?.takeIf { it == AstraModelChoice.MODEL_LABEL }
 
     /** Parse the numerical summary, not raw model answers or exception text. */
     fun summarizeLanguageBenchmark(status: String): String {
@@ -169,10 +159,9 @@ internal object AstraDeviceDiagnostics {
         appendLine("Device: ${snapshot.manufacturer} ${snapshot.model}".trim())
         appendLine("Android: ${snapshot.androidRelease} (API ${snapshot.sdk})")
         appendLine("Supported ABIs: ${snapshot.supportedAbis.joinToString().ifBlank { "Unknown" }}")
-        appendLine("Model last loaded: ${snapshot.loadedModelName ?: "Not verified in this session"}")
-        appendLine("Compact model bundled in APK: ${formatBytes(snapshot.bundledModelBytes)}")
-        appendLine("Private compact candidate: ${formatBytes(snapshot.extractedModelBytes)}")
-        appendLine("Private 1.7B candidate: ${formatBytes(snapshot.advancedCandidateBytes)}")
+        appendLine("Model last loaded: ${verifiedLoadedName(snapshot.loadedModelName) ?: "Not verified in this session"}")
+        appendLine("Qwen3 1.7B model bundled in APK: ${formatBytes(snapshot.bundledModelBytes)}")
+        appendLine("Private 1.7B candidate: ${formatBytes(snapshot.privateModelBytes)}")
         appendLine("Candidate file sizes are not integrity or inference proof.")
         appendLine("Free app storage: ${formatBytes(snapshot.freeStorageBytes)}")
         appendLine("Available device RAM: ${formatBytes(snapshot.availableRamBytes)}")
