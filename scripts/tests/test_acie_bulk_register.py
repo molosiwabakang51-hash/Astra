@@ -12,10 +12,24 @@ class BulkStageTests(unittest.TestCase):
         result=a.audit(self.ledger,self.register)
         self.assertEqual(result["denominator"],119)
         self.assertEqual(len(result["categories"]),10)
-        self.assertEqual(result["legacy_integrated"],sum(c["confirmed"]["integrated"] for c in result["categories"]))
-        self.assertEqual(result["confirmed_stage_lower_bounds"]["verified"],0)
+        self.assertEqual(result["legacy_engineering_checked"],sum(c["legacy_engineering_checked"] for c in result["categories"]))
+        self.assertEqual(result["explicit_stage_claims"],dict.fromkeys(a.STAGES,0))
+        self.assertGreater(result["legacy_engineering_checked"],0)
+        self.assertEqual(result["unknown_or_not_documented"]["implemented"],119)
         self.assertGreater(result["scope_advanced"],20)
         self.assertEqual(result["formal_acceptance"],"separate R-register; not inferred")
+    def test_explicit_stage_claims_do_not_promote_legacy_checks(self):
+        reg=copy.deepcopy(self.register)
+        reg["requirement_stage_evidence"]["ACIE-012"]={
+            "implemented":{"scope":"fixture only: full requirement","evidence":["fixture"]},
+            "integrated":{"scope":"fixture only: full requirement","evidence":["fixture"]},
+            "testing_passed":{"scope":"fixture only: full requirement","evidence":["fixture"]},
+            "verified":{"scope":"fixture only: full requirement","evidence":["fixture"]}}
+        result=a.audit(self.ledger,reg)
+        self.assertEqual(result["explicit_stage_claims"],dict.fromkeys(a.STAGES,1))
+        self.assertEqual(result["unknown_or_not_documented"]["implemented"],118)
+        self.assertEqual(result["formal_acceptance"],"separate R-register; not inferred")
+
     def test_duplicate_or_noncanonical_rows_rejected(self):
         with self.assertRaises(ValueError):a.audit(self.ledger.replace("ACIE-002 ","ACIE-001 ",1),self.register)
         bad=copy.deepcopy(self.register);bad["batches"][0]["requirements"].append("ACIE-120")
