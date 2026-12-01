@@ -1,0 +1,238 @@
+{
+  "version": 1,
+  "batches": [
+    {
+      "id": "BULK-639",
+      "requirements": [
+        "ACIE-030",
+        "ACIE-031",
+        "ACIE-037",
+        "ACIE-038",
+        "ACIE-057",
+        "ACIE-058",
+        "ACIE-065",
+        "ACIE-077",
+        "ACIE-083"
+      ],
+      "status": "integrated",
+      "evidence": [
+        "PR #639",
+        "a8ae9d42fb1c2cb72087677cd3bade248727b335",
+        "APK 46520438234",
+        "merged 59a596522608f16734f8dd6e5e944e3ed64605a0"
+      ],
+      "limitations": "Exact explicitly submitted CRT, recurrence and bounded selection only. No natural language translation or general reasoning acceptance."
+    },
+    {
+      "id": "BULK-640",
+      "requirements": [
+        "ACIE-009",
+        "ACIE-018",
+        "ACIE-045",
+        "ACIE-048",
+        "ACIE-049",
+        "ACIE-050",
+        "ACIE-051",
+        "ACIE-059",
+        "ACIE-068",
+        "ACIE-072",
+        "ACIE-090",
+        "ACIE-098"
+      ],
+      "status": "integrated",
+      "evidence": [
+        "PR #640",
+        "e05b4ae1a462350ab655c6b0a2ecf9303830f614",
+        "APK 46520913343",
+        "merged d785e6bb1cafa12cb7c4307a6dc09c661f17bef1",
+        "APK job 142209288352 tests/debug build passed"
+      ],
+      "limitations": "Explicit existing retrieval only; bounded ranked excerpts and latest two nearby corrections, not embeddings, broad conflict resolution or independently validated context comprehension."
+    },
+    {
+      "id": "BULK-641",
+      "requirements": [
+        "ACIE-031",
+        "ACIE-062",
+        "ACIE-093",
+        "ACIE-094",
+        "ACIE-095",
+        "ACIE-102",
+        "ACIE-111",
+        "ACIE-114",
+        "ACIE-117"
+      ],
+      "status": "tested",
+      "evidence": [
+        "PR #641",
+        "af9ff225103c710eb3a5358f45de221ba3865a01",
+        "actual 46520752367",
+        "Python 46520752148",
+        "APK 46520752134",
+        "artifact 15432522213 ZIP sha256 3465c145b5b44c4e03f96b1c242f38776b5d3c6cb7bc4c2b24fced5b375241ed",
+        "report sha256 a9990431ae8e0438144bca1c6614b4a223ac50571d56d66a355268c54d8ed1d2",
+        "research code merged 2c5342a893769baaf73955eae734d4756f2ab50b"
+      ],
+      "limitations": "FP32 frozen dose isolation; quantization transfer not performed, 24 reused logical probes, eight retention controls. Scope includes informing future quantization and reasoning evaluation, not demonstrating them. Strict logic base/0.25/0.50/0.75/1.0 = 18/18/18/14/11 of 24; retention 8/8 each. Reject production activation; whole-adapter FP32 scaling only."
+    },
+    {
+      "id": "BULK-654",
+      "requirements": [
+        "ACIE-026",
+        "ACIE-029",
+        "ACIE-063",
+        "ACIE-088",
+        "ACIE-110",
+        "ACIE-115",
+        "ACIE-117"
+      ],
+      "status": "testing",
+      "evidence": [
+        "PR #654",
+        "8719789a49092875b7cbf1146a8df43feec8e3c9",
+        "Python 46651806068 passed",
+        "APK 46651805942",
+        "native 46651805759",
+        "strategic smoke 46651805593"
+      ],
+      "limitations": "Experimental recovery-only controller and new public development comparison; no accuracy gain or production promotion established. Existing policy remains unchanged."
+    }
+  ],
+  "defects": [
+    {
+      "id": "D-636-MATH",
+      "component": "Neural mathematical transfer",
+      "requirements": [
+        "ACIE-030",
+        "ACIE-031",
+        "ACIE-040",
+        "ACIE-095"
+      ],
+      "severity": "high",
+      "reproduction": "Replay #636 original768 on 16 held-out modular/recurrence prompts.",
+      "root_cause": "Generation cap contributes to incomplete responses; remaining low accuracy has not been causally isolated.",
+      "dependencies": "Pinned FP32 base and exact #631 adapters.",
+      "consequence": "Base 2/16, trace 1/16; no promotion.",
+      "correction": "Explicit bounded verifier #639; future neural data/optimization distinct from repeated rejected training.",
+      "status": "open",
+      "evidence": [
+        "artifact 15420957409",
+        "report e89a54977e6e4c5d0f774f09490e2050f72c411e99039264c61c1ce75490a3d3"
+      ]
+    },
+    {
+      "id": "D-637-UNCERTAINTY",
+      "component": "Neural logical continuation",
+      "requirements": [
+        "ACIE-031",
+        "ACIE-062",
+        "ACIE-094",
+        "ACIE-095",
+        "ACIE-114"
+      ],
+      "severity": "high",
+      "reproduction": "Replay #637 24 logical transfer cases.",
+      "root_cause": "Higher-dose continuation associated with shortened outputs and lost UNKNOWN; mechanism unproven.",
+      "dependencies": "Exact trained factors and same-host repeat.",
+      "consequence": "Seven previously correct free-generation answers lost; both candidates rejected.",
+      "correction": "#641 dose diagnostic, preserving unrestricted and forced-label scores separately. #641 shows intermediate 0.50 improves UNKNOWN 4/8 to 7/8 but trades three gains for three losses; 0.75/1.0 degrade strict aggregate. Reject production activation; next use distinct balanced reasoning/uncertainty objective, fresh transfer and retention.",
+      "status": "open",
+      "evidence": [
+        "artifact 15410677570",
+        "report c81b3f863341b28161de203807ba13c19aaa58aef6dff2f56f8aee3291a6c130",
+        "artifact 15432522213",
+        "report a9990431ae8e0438144bca1c6614b4a223ac50571d56d66a355268c54d8ed1d2"
+      ]
+    },
+    {
+      "id": "D-640-DUPLICATE",
+      "component": "Explicit memory retrieval",
+      "requirements": [
+        "ACIE-009",
+        "ACIE-045",
+        "ACIE-050",
+        "ACIE-059",
+        "ACIE-068",
+        "ACIE-072"
+      ],
+      "severity": "medium",
+      "reproduction": "Offer a weaker duplicate before stronger provenance or two case-distinct excerpts.",
+      "root_cause": "Unbounded seen-set and first-seen case-folded dedup.",
+      "dependencies": "Existing explicit memory retrieval.",
+      "consequence": "Stronger or distinct evidence suppressed; archive-dependent auxiliary memory.",
+      "correction": "Bounded streaming ranker and oracle regression. Software-level correction integrated; handset acceptance outstanding.",
+      "status": "resolved",
+      "evidence": [
+        "PR #640",
+        "merged d785e6bb1cafa12cb7c4307a6dc09c661f17bef1",
+        "APK 46520913343 tests/debug build passed"
+      ]
+    },
+    {
+      "id": "D-640-CORRECTION",
+      "component": "Same-chat correction retrieval",
+      "requirements": [
+        "ACIE-048",
+        "ACIE-090",
+        "ACIE-098"
+      ],
+      "severity": "medium",
+      "reproduction": "Three owner corrections inside the existing six-message window.",
+      "root_cause": "Loop stops after first two corrections.",
+      "dependencies": "Owner-role scoped bounded annotation.",
+      "consequence": "Latest value omitted.",
+      "correction": "Retain latest two in same bounded chain. Software-level correction integrated; handset acceptance outstanding.",
+      "status": "resolved",
+      "evidence": [
+        "PR #640",
+        "merged d785e6bb1cafa12cb7c4307a6dc09c661f17bef1",
+        "APK 46520913343 tests/debug build passed"
+      ]
+    },
+    {
+      "id": "D-ACIE-INDEPENDENCE",
+      "component": "Independent evaluation",
+      "requirements": [
+        "ACIE-109",
+        "ACIE-118",
+        "ACIE-119"
+      ],
+      "severity": "invalid_evidence",
+      "reproduction": "Attempt formal acceptance without external private forms and reviewer.",
+      "root_cause": "External independent material and physical hardware unavailable.",
+      "dependencies": "Independent custodian; actual physical Android offline run.",
+      "consequence": "No defensible independent rating or release.",
+      "correction": "Keep independent acceptance blocked; no substitute public diagnostic.",
+      "status": "open",
+      "evidence": [
+        "docs/acie-continuation-state.md",
+        "issue #166"
+      ]
+    },
+    {
+      "id": "D-620-LENGTH",
+      "component": "Adaptive reasoning",
+      "requirements": [
+        "ACIE-026",
+        "ACIE-029",
+        "ACIE-063",
+        "ACIE-088",
+        "ACIE-110",
+        "ACIE-115"
+      ],
+      "severity": "high",
+      "reproduction": "Replay public #620 artifact 15377027619 adaptive256 traces; compare matched direct and adaptive strict outputs.",
+      "root_cause": "Length-only escalation rewrites healthy completed answers without correctness evidence; 9/10 revisions at 256 triggered solely on draft length.",
+      "dependencies": "Frozen base, adapter, prompt, original v1 strategy and fixed token cap.",
+      "consequence": "11/23 each at 256 with higher cost; 9/23 adaptive vs 11/23 direct at 96. Some healthy drafts become format-invalid.",
+      "correction": "Versioned recovery-only candidate #654; fresh matched comparison and repeat-direct gate. Original v1 preserved.",
+      "status": "correction_pending",
+      "evidence": [
+        "artifact 15377027619",
+        "report 530d45c6448def96aa31486f3cfa79a3436f399f01335870ca9ef607314df126",
+        "PR #654"
+      ]
+    }
+  ],
+  "requirement_stage_evidence": {}
+}
