@@ -19,12 +19,12 @@
       "impact": "No accepted general intelligence score",
       "mitigation": "Pinned external public ARC/BoolQ forms plus existing private runner and freeze machinery",
       "alternatives": "Public diagnostics; blinded external package; reviewer-local execution",
-      "evidence": "PR #645; workflow46526219679; Python46526219651 passed",
-      "effect": "200 distinct public questions selected by implemented rule, 20 replays scheduled; actual outcome pending",
+      "evidence": "PR #645 head 0b53748bbbf31401dcb11dbf4d03da12b9c951b5; run 46527486539 archives 15431750080 and 15431795794; six local archive auditor regressions passed; source blobs verified.",
+      "effect": "200 actual unique native CPU outputs and 20 exact repeats reconstructed; A 62/100 and B 71/100 with different native profiles; ARC format failures 9 and 12 of 50. No pooling, no independent acceptance.",
       "remaining": "Independent custodian and private forms; all six route runs",
       "resolution": "Externally controlled frozen forms and independent scoring with required confidence",
-      "status": "mitigation_implemented",
-      "next": "Recover both public form artifacts, preserve public/private distinction"
+      "status": "partially_mitigated",
+      "next": "Preserve archives; run a pre-frozen fresh matched-runtime diagnostic comparing strict format vs alternative decoding; keep public results separate from external acceptance."
     },
     {
       "id": "L-02",
@@ -98,12 +98,12 @@
       "impact": "Low accuracy beyond familiar patterns",
       "mitigation": "Exact bounded verifiers and controlled rejected neural experiments",
       "alternatives": "Novel training curricula and budget controls",
-      "evidence": "Artifacts15420957409 and15381351337; #639 merged",
-      "effect": "768-token completion15/16, base accuracy2/16; explicit symbolic verifier compiled",
+      "evidence": "Recovered artifact 15420957409 from run 46477932879; #639 merged.",
+      "effect": "Raw archive confirms 768-token baseline 2/16, answer adaptation 2/16, trace adaptation 1/16; all 0/16 at 256 tokens. No neural promotion.",
       "remaining": "Underlying neural generalisation unresolved",
       "resolution": "Paired neural gains with retention across fresh structures and quantization",
       "status": "partially_mitigated",
-      "next": "Reject prior compact adapters; investigate fresh public baseline deficits"
+      "next": "Reject prior compact adapters; test new disjoint structural training hypotheses with paired retention and native transfer."
     },
     {
       "id": "L-05",
@@ -121,12 +121,12 @@
       "impact": "Seven paired correctness losses",
       "mitigation": "Read-only frozen dose comparison",
       "alternatives": "Retention-preserving controlled optimization after dose results",
-      "evidence": "Artifact15410677570; #641 workflow46520752367",
-      "effect": "18/24 base vs11/24 candidate, no promotion; dose run pending",
-      "remaining": "Whether intermediate dose avoids losses",
+      "evidence": "Recovered and analysed #637 artifact 15410677570 and #641 artifact 15432522213; exact run 46520752367.",
+      "effect": "Baseline 26/32; SFT/contrastive 19/32, UNKNOWN 4/8 to 0/8. Dose 0.25 and 0.5 each 26/32, 0.75 22/32, 1.0 19/32. No total gain; 0.5 trades gains in UNKNOWN for YES/NO losses.",
+      "remaining": "No dose produced a net gain; uncertainty-preserving adaptation and native transfer remain unresolved.",
       "resolution": "Actual new paired gains without critical retention loss",
       "status": "under_investigation",
-      "next": "Recover #641 exact artifact; compare per-label generation and ranking"
+      "next": "Train a controlled retention-constrained alternative on separate training material; freeze fresh paired generalisation tests and preserve UNKNOWN capability."
     },
     {
       "id": "L-06",
@@ -147,12 +147,12 @@
       "impact": "Verified code stalls before integration",
       "mitigation": "Reconcile exact source blobs and combine verification; provisional requirement graph",
       "alternatives": "Atomic tree commits when available; consolidated branches and guarded source identity",
-      "evidence": "PR #644 exact head d60c534c27afe432f56127ce828b21f09853567d; #640/#642 CI passed",
-      "effect": "Eight exact source files replayed, combined Python passed; Android external failure",
-      "remaining": "Combined exact-head Android CI and mergeability",
+      "evidence": "PR #644 head d60c534c27afe432f56127ce828b21f09853567d; Android retry 46525625806 success; PR #645 new guarded atomic tree commit 0b53748bbbf31401dcb11dbf4d03da12b9c951b5, remote test blobs match locally tested files.",
+      "effect": "Exact-head Android retry passed; repository GET git/commits provided base tree, allowing guarded atomic multi-file commit without force or duplicate branch.",
+      "remaining": "Review and merge pending branches, reconcile shared files and avoid rerunning expensive unchanged experimental jobs.",
       "resolution": "Fresh combined tests and successful merge",
       "status": "partially_mitigated",
-      "next": "Inspect targeted retry46525625806, verify exact heads and merge when safe"
+      "next": "Review #644 and #650 under existing approval policies; integrate only verified non-conflicting changes."
     },
     {
       "id": "L-07",
@@ -172,12 +172,12 @@
       "impact": "Prevents Android configuration and testing",
       "mitigation": "Bounded retry and verified local archive reuse with existing upstream checksum",
       "alternatives": "Retry failed job; preserve exact backend and pinned dependency",
-      "evidence": "PR #646; #644 job142225740659",
-      "effect": "Actual HTTP failure identified; recovery code committed, not yet verified",
-      "remaining": "Successful actual download and build; cross-run cache not implemented",
+      "evidence": "PR #646 head a902b3cb329ab5a643b10033129015a7092a38b3, Python run 46527410278 and APK run 46527410276 success; #644 retry 46525625806 success.",
+      "effect": "Actual Android CI succeeded on recovery branch and prior retry; injected transient-failure recovery and cross-run cache effectiveness not independently verified.",
+      "remaining": "Confirm retry path executes under injected transient fault and review pinned dependency integrity; cross-run cache not implemented.",
       "resolution": "Actual Android CI passes with unchanged native flags and pinned archive",
-      "status": "mitigation_implemented",
-      "next": "Inspect #646 tests/build and #644 targeted retry"
+      "status": "partially_mitigated",
+      "next": "Inspect retry-specific logs/tests and review merge under required checks."
     },
     {
       "id": "L-08",
@@ -196,12 +196,12 @@
       "impact": "Repeated retrieval and duplicated implementation risk",
       "mitigation": "Version-controlled continuation, bulk register, dependency graph",
       "alternatives": "Repository workflow and artifact records; persistent canonical knowledge",
-      "evidence": "PR #643 merged; this branch includes graph and limitation register",
-      "effect": "119-node sequencing graph, 254 directed prerequisite edges, acyclic; explicit external dependencies",
-      "remaining": "Historical source coverage and live automation inspection incomplete",
+      "evidence": "PR #643 merged; #647 graph/register; main PR #648 coordination; five automation latest results inspected 1 Dec: all enabled but 0/5 recorded substantive new implementation in latest run; PR #645 exact archive handoff and issue #308 comment 7310157344.",
+      "effect": "119 canonical IDs and 29 engineering checks verified on main; 119-node graph/254 edges preserved; GitHub raw artifacts and direct connector retrieval provide alternate path despite local Git DNS failure.",
+      "remaining": "Historical Page access unavailable; automated sessions still stopping at discovery; #650 orchestration review absent; register IDs L-01..L-08 differ from main coordination L-001.. and must be mapped by meaning.",
       "resolution": "Maintain verified source-linked state and actual workflow status without duplicate tasks",
       "status": "partially_mitigated",
-      "next": "Use graph to choose next batches; inspect live automation if accessible"
+      "next": "E reconcile registers, reuse exact branch/source IDs, measure next automation outcomes against 0/5 latest-run baseline, and ensure independent actionable execution when one access route fails."
     }
   ]
 }
