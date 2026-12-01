@@ -6,6 +6,8 @@ on:
       - '.github/workflows/acie-adaptive-live-challenge.yml'
       - 'scripts/quality/evaluate_acie_adaptive_live_challenge.py'
       - 'scripts/tests/test_acie_adaptive_live_challenge.py'
+      - 'scripts/quality/acie_private_adaptive.py'
+      - 'scripts/tests/test_acie_private_adaptive.py'
   workflow_dispatch:
 permissions:
   contents: read
@@ -16,7 +18,7 @@ concurrency:
 jobs:
   compare:
     runs-on: ubuntu-24.04
-    timeout-minutes: 65
+    timeout-minutes: 115
     env:
       HF_HUB_DISABLE_TELEMETRY: '1'
       OMP_NUM_THREADS: '4'
@@ -50,6 +52,19 @@ jobs:
           set -euo pipefail
           MODEL="$(python -c 'import sys; sys.path.insert(0,"scripts"); from prepare_offline_android import MODEL_PATH; print(MODEL_PATH.resolve())')"
           python scripts/quality/evaluate_acie_adaptive_live_challenge.py evaluation/adaptive-live-challenge "$MODEL" cpu-build/bin/llama-server recovered-export
+      - name: Fresh matched recovery-only experiment
+        timeout-minutes: 45
+        run: |
+          set -euo pipefail
+          MODEL="$(python -c 'import sys; sys.path.insert(0,"scripts"); from prepare_offline_android import MODEL_PATH; print(MODEL_PATH.resolve())')"
+          python scripts/quality/evaluate_acie_adaptive_live_challenge.py evaluation/adaptive-recovery-only "$MODEL" cpu-build/bin/llama-server recovered-export --recovery-experiment
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: acie-public-adaptive-recovery-only
+          path: evaluation/adaptive-recovery-only/
+          if-no-files-found: warn
+          retention-days: 14
       - uses: actions/upload-artifact@v6
         if: always()
         with:
