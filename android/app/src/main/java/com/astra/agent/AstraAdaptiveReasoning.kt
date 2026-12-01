@@ -120,19 +120,20 @@ internal object AstraAdaptiveReasoning {
             untrustedSource.containsMatchIn(current) || current.contains("```") ||
             sourceLabel.containsMatchIn(current)
         ) return false
-        val structured = current.contains('\n') || current.contains('\r')
+        val ownerText = AstraOwnerPolicyText.unquoted(current).trim()
+        val structured = ownerText.contains('\n') || ownerText.contains('\r')
         // For structured owner questions, the first nonempty line must
         // identify a reasoning task. Subsequent short lines may supply its
         // premises and constraints; do not infer mode from pasted passages.
         val candidate = if (structured) {
-            val lines = current.lines().map { it.trim() }.filter { it.isNotEmpty() }
+            val lines = ownerText.lines().map { it.trim() }.filter { it.isNotEmpty() }
             if (lines.size !in 2..8 || lines.any { it.length > 220 } ||
                 !taskOpening.containsMatchIn(lines.first())
             ) return false
             lines.joinToString(" ")
-        } else current
-        if (explicitFast.containsMatchIn(current) ||
-            languageOrQuotation.containsMatchIn(current)
+        } else ownerText
+        if (explicitFast.containsMatchIn(ownerText) ||
+            languageOrQuotation.containsMatchIn(ownerText)
         ) return false
         // Only recognizable multi-constraint tasks trigger expensive thought.
         // Ordinary chat, lessons and translations retain the fast path.
