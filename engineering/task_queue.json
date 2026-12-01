@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "canonical_source": "docs/acie-session-checklist.md",
-  "note": "Coordination proposals, not implementation or acceptance claims. Status done means batch scope and handoff are evidenced, never formal requirement acceptance. Owners A neural, B cognitive/memory, C runtime, D evaluation; E integrates and owns no duplicate requirement IDs.",
+  "note": "Coordination proposals and evidenced active batches, not implementation or acceptance claims. Stable owner/task IDs support five existing automation roles; the coordinator exposes the seven strategic workstreams without new scheduled jobs or duplicated ownership.",
   "tasks": [
     {
       "id": "A-neural-reasoning",
@@ -34,9 +34,15 @@
       ],
       "dependencies": [],
       "objective": "Recover pending experiment artifacts; test targeted distillation/adaptation and retention, generalisation and native quantisation transfer.",
-      "status": "queued",
-      "evidence": [],
-      "continuation": "Inspect current main, recover existing equivalent branches/PRs and verify actual remaining scope before claiming."
+      "status": "active",
+      "evidence": [
+        "PR #656",
+        "84c4911765d6d502b23effb14aa0b0563ffa5779",
+        "Python 46658913786 passed",
+        "actual 46658914047 running",
+        "APK 46658913634 pending"
+      ],
+      "continuation": "Recover exact-head gradient interference artifacts; compare model-only rehearsal vs projection vs repeated base across wrong history, fresh live dialogue, all retention controls and transfer. Do not duplicate executing experiment; reject regressions; no native transfer or promotion until warranted."
     },
     {
       "id": "B-semantics",
