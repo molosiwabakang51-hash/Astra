@@ -15,7 +15,7 @@ internal data class AstraInferenceAttempt private constructor(
     }
     enum class Outcome {
         RUNNING, VISIBLE_REPLY, EMPTY_REPLY, TIMEOUT, CANCELLED,
-        LOW_MEMORY, LINKAGE_FAILURE, FAILED, NO_GENERATION, TOKEN_LIMIT
+        LOW_MEMORY, LINKAGE_FAILURE, FAILED, NO_GENERATION, TOKEN_LIMIT, REPETITION_LOOP
     }
 
     fun advance(value: Phase): AstraInferenceAttempt =
@@ -53,6 +53,7 @@ internal data class AstraInferenceAttempt private constructor(
                 Outcome.FAILED -> "failed; cause not established"
                 Outcome.NO_GENERATION -> "ended without native generation"
                 Outcome.TOKEN_LIMIT -> "output token limit reached; incomplete response"
+                Outcome.REPETITION_LOOP -> "repeated generation detected; incomplete response"
             }
             val duration = attempt.elapsedMs?.let { "; elapsed ${it} ms" } ?: ""
             return "Latest native attempt: $phase; $outcome$duration. No chat content recorded."

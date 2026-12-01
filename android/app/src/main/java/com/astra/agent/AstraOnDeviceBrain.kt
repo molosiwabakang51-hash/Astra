@@ -27,7 +27,8 @@ import java.security.MessageDigest
 internal class AstraOnDeviceBrain(
     private val context: Context,
     private val learning: AstraContinualLearning? = null,
-    private val books: AstraBookLibrary? = null
+    private val books: AstraBookLibrary? = null,
+    private val experimentalRepetitionGuard: Boolean = false
 ) {
     data class Turn(val role: String, val content: String)
 
@@ -466,6 +467,10 @@ internal class AstraOnDeviceBrain(
                 // cancellation alone cannot interrupt a blocked llama_process().
                 // An aborted native decode is an error, never successful output.
                 val nativeDeadlineMs = if (carefulReasoning) 600_000L else 300_000L
+                // Explicit experimental opt-in only. Raw/independent model-only
+                // and isolated diagnostic routes must never use this policy.
+                val repetitionGuard = if (experimentalRepetitionGuard && !modelOnly && !diagnosticIsolated)
+                    AstraRepetitionGuard() else null
                 val completed = kotlinx.coroutines.withTimeoutOrNull(nativeDeadlineMs) {
                     current.sendUserPrompt(
                         requestPrompt, answerBudget, nativeDeadlineMs
@@ -482,6 +487,10 @@ internal class AstraOnDeviceBrain(
                         // Empty emissions cannot change the accumulated answer.
                         // Avoid redundant snapshots and citation parsing without delaying visible text.
                         if (part.isEmpty()) return@collect
+                        if (repetitionGuard?.accept(part) == true) {
+                            requestGenerationStop()
+                            throw AstraRepetitionGuard.Detected()
+                        }
                         answer.append(part)
                         val now = System.nanoTime()
                         if (AstraStreamingUiPolicy.intervalElapsed(now, lastUiUpdate)) {
@@ -586,6 +595,13 @@ internal class AstraOnDeviceBrain(
                 })
                 visibleReply
                 }
+            } catch (loop: AstraRepetitionGuard.Detected) {
+                // Collection has unwound under native ownership. Never reuse
+                // the partial KV cache or count a detected loop as an answer.
+                session.invalidate()
+                loadedModelPath = null
+                finish(AstraInferenceAttempt.Outcome.REPETITION_LOOP)
+                AstraInterruptedReply.REPETITIVE_REPLY
             } catch (linkage: LinkageError) {
                 // JNI symbols may be resolved only when a later native method
                 // first runs (loadModel, system prompt or token generation),

@@ -16,6 +16,7 @@ internal object AstraResponseRetry {
         if (prompt.isEmpty()) return null
         val response = answer.text.trim()
         val failed = response == "Offline response stopped." ||
+            response == AstraInterruptedReply.REPETITIVE_REPLY ||
             response == "The response was interrupted when Astra closed." ||
             response.endsWith("[Response stopped]") ||
             response.contains("\n\n[Response stopped]\n\n") ||
