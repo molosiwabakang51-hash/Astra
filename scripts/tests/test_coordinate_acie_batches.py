@@ -28,6 +28,19 @@ class CoordinationTests(unittest.TestCase):
             self.assertTrue(result["tasks"])
             self.assertTrue(all(t["owner"] == owner for t in result["tasks"]))
 
+    def test_seven_workstream_view_keeps_exclusive_coverage(self):
+        ids = []
+        for stream in "ABCDEF":
+            result = MOD.plan(self.queue, self.canonical, "E", stream)
+            self.assertTrue(result["tasks"])
+            self.assertTrue(all(t["workstream"] == stream for t in result["tasks"]))
+            ids.extend(r for t in result["tasks"] for r in t["requirements"])
+        self.assertEqual(len(ids), 119)
+        self.assertEqual(set(ids), set(self.canonical))
+        self.assertEqual(len(MOD.plan(self.queue, self.canonical, "E", "G")["tasks"]), len(self.queue["tasks"]))
+        with self.assertRaises(ValueError):
+            MOD.plan(self.queue, self.canonical, "A", "B")
+
     def test_duplicate_assignment_fails(self):
         q = copy.deepcopy(self.queue)
         q["tasks"][1]["requirements"].append(q["tasks"][0]["requirements"][0])
