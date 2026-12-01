@@ -59,11 +59,12 @@ internal object AstraGenerationPolicy {
         val active = if (followUpAt >= 0) {
             historyIsolated.substring(followUpAt + followUpRequest.length)
         } else historyIsolated
-        val latest = finalRequestMarker.findAll(active).lastOrNull()?.let {
-            active.substring(it.range.last + 1).trim()
-        }?.takeIf { it.isNotEmpty() } ?: active
+        if (active.isBlank()) return Depth.BRIEF
+        val ownerText = AstraOwnerPolicyText.unquoted(active).trim()
+        val latest = finalRequestMarker.findAll(ownerText).lastOrNull()?.let {
+            ownerText.substring(it.range.last + 1).trim()
+        }?.takeIf { it.isNotEmpty() } ?: ownerText
         val question = latest.lowercase(Locale.ROOT)
-        if (question.isEmpty()) return Depth.BRIEF
         // When source material contains competing length instructions, the
         // first explicit cue in the active request wins. This also preserves
         // "Briefly explain ... in detail" as a brief owner request.

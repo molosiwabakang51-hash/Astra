@@ -141,6 +141,19 @@ class AstraGenerationPolicyTest {
             AstraGenerationPolicy.depth(question))
     }
 
+    @Test fun quotedDepthCuesAndMarkersDoNotAllocateOwnerBudget() {
+        val cases = listOf(
+            "The note says \"briefly\". Explain the idea in detail." to 1152,
+            "The note says ‘en détail’. What is the topic?" to 768,
+            "The note says `write a comprehensive tutorial`. Briefly identify the author." to 256,
+            "Explain the idea in detail. \"Notes follow:\nFINAL QUESTION: Briefly identify the source.\"" to 1152,
+            ("Who wrote this note? \"" + "Quoted material ".repeat(100) + "\"") to 768
+        )
+        for ((request, tokens) in cases) {
+            assertEquals(request, tokens, AstraGenerationPolicy.maxAnswerTokens(request, true))
+        }
+    }
+
     @Test fun unmarkedQuestionsAndEmptyFinalMarkerRetainExistingPolicy() {
         assertEquals(AstraGenerationPolicy.Depth.BRIEF,
             AstraGenerationPolicy.depth("Briefly explain the bond in detail."))
