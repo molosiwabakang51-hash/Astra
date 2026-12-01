@@ -1,14 +1,15 @@
 {
   "schema_version": 1,
-  "baseline_commit": "2c5342a893769baaf73955eae734d4756f2ab50b",
-  "note": "Session recovery evidence recorded 1 December 2026; reconcile against current main before execution. Legacy checks are not complete capability claims.",
+  "baseline_commit": "06605d63df980705a75c19ac6c7c3dc4e4937e03",
+  "note": "Reconcile against current main before action. Neural-first master override governs; legacy checks are not complete capabilities.",
   "sources": {
     "canonical": "docs/acie-session-checklist.md",
     "evaluation": "docs/acie-strategic-assessment-v2.md",
     "release": "docs/stable-release-acceptance.md",
     "queue": "engineering/task_queue.json",
     "issue": 308,
-    "readiness_page": "https://chatgpt.com/space/page_3e4b1d817ffc819197336f4c77daf10b"
+    "readiness_page": "https://chatgpt.com/space/page_3e4b1d817ffc819197336f4c77daf10b",
+    "neural_weakness_register": "engineering/neural_weakness_register.json"
   },
   "limitations": [
     {
@@ -32,10 +33,11 @@
       "owner": "B",
       "status": "open",
       "cause": "29 engineering checks include narrow contributions and investigations; bulk full-capability status not established",
-      "mitigation": "Exclusive queue and explicit per-ID evidence; PR642 revised stage audit does not promote legacy checks; exact-head validation pending.",
+      "mitigation": "Stage audit #642 merged; per-ID full-capability evidence remains required. Seven-workstream view preserves stable ownership.",
       "evidence": [
         "docs/acie-session-checklist.md",
-        "PR #642 head 3a46f1627adca30592b200a3c5ff4739403ce3a7"
+        "PR #642 head 3a46f1627adca30592b200a3c5ff4739403ce3a7",
+        "merged ac74dfd704056892eaa521edcb86f20109d3a862"
       ],
       "exit": "Evidence-backed per-ID functional implementation and verification; no automatic checkmark."
     },
@@ -66,12 +68,14 @@
       "owner": "A",
       "status": "open",
       "cause": "Recent candidate neural adaptations degraded or failed to improve diagnostic accuracy",
-      "mitigation": "Recovered and rejected #641 dose variants: base 18/24, strongest 18/24 with paired losses. Explore distinct balanced reasoning and uncertainty objective, paired retention and fresh transfer.",
+      "mitigation": "Reject prior dose and history-lure candidates; #656 matched rehearsal vs gradient projection active.",
       "evidence": [
         "https://github.com/molosiwabakang51-hash/Astra/pull/636",
         "https://github.com/molosiwabakang51-hash/Astra/pull/637",
         "PR #641 merged 2c5342a893769baaf73955eae734d4756f2ab50b",
-        "artifact 15432522213"
+        "artifact 15432522213",
+        "PR #608 merged d5378a4ca01af61f549b24cf19b7b38266aca4d6",
+        "PR #656 actual 46658914047"
       ],
       "exit": "Replicable generalisation improvement with acceptable retention and native transfer."
     },
@@ -100,14 +104,16 @@
     {
       "id": "L-008",
       "owner": "B",
-      "status": "mitigation_implemented_verification_pending",
+      "status": "partially_mitigated",
       "cause": "Original adaptive strategy revises healthy drafts based on length; #620 direct/adaptive 11/23 each at 256 with higher adaptive cost.",
-      "mitigation": "Versioned recovery-only candidate #654; preserve original policy, run fresh matched comparison and repeat-direct gate.",
+      "mitigation": "Recovery-only version merged as experimental; 13/21 vs original10/21 with lower cost, direct13/21 at lower cost still. No default promotion.",
       "evidence": [
         "artifact 15377027619",
         "PR #654",
         "Python 46651806068 passed",
-        "actual 46651805759 pending at inspection"
+        "actual 46651805759 pending at inspection",
+        "artifact 15491921835",
+        "merged 06605d63df980705a75c19ac6c7c3dc4e4937e03"
       ],
       "exit": "Verified matched accuracy/retention and cost improvement without new failures before promotion."
     }
@@ -151,21 +157,62 @@
   "last_session": {
     "date": "2026-12-01",
     "merged_prs": [
-      640,
-      641
+      642,
+      608,
+      654
     ],
     "pending_prs": [
-      642,
-      654
+      655,
+      656
     ],
     "new_canonical_checks": 0,
     "formal_accepted": 0,
     "independent_rating": "NOT ESTABLISHED",
     "production_weights_changed": false,
-    "software_defects_resolved": [
-      "D-640-DUPLICATE",
-      "D-640-CORRECTION"
-    ],
-    "continuation": "Recover exact-head #642 and #654 workflows; examine actual results, then integrated Route E and physical Route F. No duplication or promotion without evidence."
+    "neural_research": {
+      "pr": 656,
+      "head": "84c4911765d6d502b23effb14aa0b0563ffa5779",
+      "python": 46658913786,
+      "actual": 46658914047,
+      "apk": 46658913634,
+      "results": "pending"
+    },
+    "continuation": "Recover exact-head #656 neural experiment, then evaluate retention and generalization; validate #655 governance before merge. Continue E/F and handset acceptance independently."
+  },
+  "strategic_allocation_percent": {
+    "neural": 55,
+    "cognitive": 15,
+    "evaluation_verification": 15,
+    "android": 10,
+    "memory_knowledge": 5,
+    "measurement_note": "Planning targets, actual effort not instrumented."
+  },
+  "strategic_workstreams": {
+    "A": "neural",
+    "B": "cognitive",
+    "C": "memory_knowledge",
+    "D": "android",
+    "E": "verification",
+    "F": "independent_evaluation",
+    "G": "integration",
+    "legacy_owner_map": {
+      "A": [
+        "A"
+      ],
+      "B": [
+        "B",
+        "C",
+        "E"
+      ],
+      "C": [
+        "D"
+      ],
+      "D": [
+        "F"
+      ],
+      "E": [
+        "G"
+      ]
+    }
   }
 }
