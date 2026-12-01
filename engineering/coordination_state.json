@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
-  "baseline_commit": "1c75655a5f81a61bc9db20ddb26f21e53f12c5d3",
-  "note": "Seed record from automation audit; historical metrics are not fresh independent acceptance. Reconcile with latest main before advancing. Use existing ACIE ledger/issue #308 for experiment and requirement evidence.",
+  "baseline_commit": "2c5342a893769baaf73955eae734d4756f2ab50b",
+  "note": "Session recovery evidence recorded 1 December 2026; reconcile against current main before execution. Legacy checks are not complete capability claims.",
   "sources": {
     "canonical": "docs/acie-session-checklist.md",
     "evaluation": "docs/acie-strategic-assessment-v2.md",
@@ -22,7 +22,8 @@
         "automation 6af86fe628388191bc00942f8b3a2679",
         "automation 6afa1352969081919e19678ee1f6d5fb",
         "automation 6af9f12afe548191b3cc0a31628658b8",
-        "automation 6b09dc0cc4008191b2052d9ca343be47"
+        "automation 6b09dc0cc4008191b2052d9ca343be47",
+        "1 December session: all five automation get calls returned action-not-found; live effectiveness unverified"
       ],
       "exit": "Five active recurring roles verified; effectiveness measured from actual completed work, not frequency alone."
     },
@@ -31,9 +32,10 @@
       "owner": "B",
       "status": "open",
       "cause": "29 engineering checks include narrow contributions and investigations; bulk full-capability status not established",
-      "mitigation": "Reconcile actual scope through exclusive 119-ID queue, shared interfaces and end-to-end evidence.",
+      "mitigation": "Exclusive queue and explicit per-ID evidence; PR642 revised stage audit does not promote legacy checks; exact-head validation pending.",
       "evidence": [
-        "docs/acie-session-checklist.md"
+        "docs/acie-session-checklist.md",
+        "PR #642 head 3a46f1627adca30592b200a3c5ff4739403ce3a7"
       ],
       "exit": "Evidence-backed per-ID functional implementation and verification; no automatic checkmark."
     },
@@ -64,10 +66,12 @@
       "owner": "A",
       "status": "open",
       "cause": "Recent candidate neural adaptations degraded or failed to improve diagnostic accuracy",
-      "mitigation": "Recover #636/#637 exact artifacts, reject production activation, use different justified hypotheses and paired retention evaluation.",
+      "mitigation": "Recovered and rejected #641 dose variants: base 18/24, strongest 18/24 with paired losses. Explore distinct balanced reasoning and uncertainty objective, paired retention and fresh transfer.",
       "evidence": [
         "https://github.com/molosiwabakang51-hash/Astra/pull/636",
-        "https://github.com/molosiwabakang51-hash/Astra/pull/637"
+        "https://github.com/molosiwabakang51-hash/Astra/pull/637",
+        "PR #641 merged 2c5342a893769baaf73955eae734d4756f2ab50b",
+        "artifact 15432522213"
       ],
       "exit": "Replicable generalisation improvement with acceptable retention and native transfer."
     },
@@ -92,6 +96,20 @@
         "docs/acie-strategic-assessment-v2.md"
       ],
       "exit": "Actual integrated route E runs with frozen configuration and required independent assessment."
+    },
+    {
+      "id": "L-008",
+      "owner": "B",
+      "status": "mitigation_implemented_verification_pending",
+      "cause": "Original adaptive strategy revises healthy drafts based on length; #620 direct/adaptive 11/23 each at 256 with higher adaptive cost.",
+      "mitigation": "Versioned recovery-only candidate #654; preserve original policy, run fresh matched comparison and repeat-direct gate.",
+      "evidence": [
+        "artifact 15377027619",
+        "PR #654",
+        "Python 46651806068 passed",
+        "actual 46651805759 pending at inspection"
+      ],
+      "exit": "Verified matched accuracy/retention and cost improvement without new failures before promotion."
     }
   ],
   "defect_policy": {
@@ -129,5 +147,25 @@
     "historical_engineering_checked": 29,
     "historical_formal_accepted": 0,
     "independent_rating": "NOT ESTABLISHED"
+  },
+  "last_session": {
+    "date": "2026-12-01",
+    "merged_prs": [
+      640,
+      641
+    ],
+    "pending_prs": [
+      642,
+      654
+    ],
+    "new_canonical_checks": 0,
+    "formal_accepted": 0,
+    "independent_rating": "NOT ESTABLISHED",
+    "production_weights_changed": false,
+    "software_defects_resolved": [
+      "D-640-DUPLICATE",
+      "D-640-CORRECTION"
+    ],
+    "continuation": "Recover exact-head #642 and #654 workflows; examine actual results, then integrated Route E and physical Route F. No duplication or promotion without evidence."
   }
 }
