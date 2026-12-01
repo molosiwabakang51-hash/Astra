@@ -9,11 +9,13 @@ from run_acie_private_model_only import policy_ok,response,require,POLICY_KEYS
 from qwen_selective_revision import complete,safe_draft,duplicate_line,revision_messages
 
 STRATEGY="bounded-intrinsic-revision-v1"
+RECOVERY_STRATEGY="bounded-unhealthy-recovery-v1"
+STRATEGIES=(STRATEGY,RECOVERY_STRATEGY)
 TRACE_KEYS={"draft","revision","trigger","selected","error"}
 OUTPUT_KEYS={"text","tokens","stop","truncated","elapsed_ms"}
 
 def adaptive_policy_ok(p,context):
-    return (isinstance(p,dict) and set(p) in (POLICY_KEYS|{"strategy"},POLICY_KEYS|{"strategy","native_profile"}) and p["strategy"]==STRATEGY
+    return (isinstance(p,dict) and set(p) in (POLICY_KEYS|{"strategy"},POLICY_KEYS|{"strategy","native_profile"}) and p["strategy"] in STRATEGIES
         and policy_ok({k:v for k,v in p.items() if k!="strategy"},context)
         and p["enable_thinking"] is False and p["temperature"]==0 and p["top_k"]==1
         and p["top_p"]==1 and p["min_p"]==0 and p["max_new_tokens"] in (96,256))
@@ -21,11 +23,12 @@ def adaptive_policy_ok(p,context):
 def healthy(row):
     return row is not None and complete(row) and safe_draft(row["text"]) and not duplicate_line(row["text"])
 
-def trigger(row,cap):
+def trigger(row,cap,strategy=STRATEGY):
+    require(strategy in STRATEGIES,"unknown adaptive strategy")
     if not complete(row):return "incomplete"
     if not safe_draft(row["text"]):return "control_marker"
     if duplicate_line(row["text"]):return "duplicate_line"
-    if row["tokens"]>=cap//2:return "long_draft"
+    if strategy==STRATEGY and row["tokens"]>=cap//2:return "long_draft"
     return None
 
 def select(draft,revision):
@@ -65,7 +68,7 @@ def execute_case(request,case,turns,p,context,scale):
             t["draft"]=generate(request,messages,p,context,cap,seed)
         except (ValueError,TypeError,KeyError,OSError,RuntimeError):
             t["error"]="draft_failure";traces.append(t);failure="native_or_context_failure";break
-        t["trigger"]=trigger(t["draft"],cap)
+        t["trigger"]=trigger(t["draft"],cap,p["strategy"])
         if t["trigger"] is not None:
             try:
                 # Unhealthy EOS text (including repeated lines) must not
@@ -104,7 +107,7 @@ def validate_trace(row,p,context):
             require(r is None and t["trigger"] is None and t["selected"] is None and t["error"]=="draft_failure","invalid draft failure")
             failure="native_or_context_failure"
         else:
-            expected=trigger(d,cap)
+            expected=trigger(d,cap,p["strategy"])
             require(t["trigger"]==expected,"adaptive trigger mismatch")
             if expected is None:require(r is None and t["error"] is None,"unexpected revision")
             else:require((r is not None and t["error"] is None) or (r is None and t["error"]=="revision_failure"),"missing revision evidence")

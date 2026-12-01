@@ -8,7 +8,7 @@ import evaluate_acie_strategic_v2 as v
 POLICY=dict(P,strategy=a.STRATEGY,max_new_tokens=96)
 
 class AdaptiveTests(unittest.TestCase):
-    def execute(self,answers,turns=("first","second"),context=4096):
+    def execute(self,answers,turns=("first","second"),context=4096,policy=POLICY):
         messages=[];caps=[];it=iter(answers)
         def request(endpoint,p):
             if endpoint=="/apply-template":
@@ -22,8 +22,8 @@ class AdaptiveTests(unittest.TestCase):
             text,n,stop=x
             return dict(content=text,tokens_predicted=n,stop_type=stop,truncated=False,
                 generation_settings=dict(temperature=0.,top_k=1,top_p=1.,min_p=0.,n_predict=p["n_predict"]))
-        row=a.execute_case(request,CASE,turns,POLICY,context,1.)
-        validate_attempt(a.validate_trace(row,POLICY,context),CASE,turns)
+        row=a.execute_case(request,CASE,turns,policy,context,1.)
+        validate_attempt(a.validate_trace(row,policy,context),CASE,turns)
         return row,messages,caps
     def test_short_draft_and_actual_selected_history(self):
         row,msg,caps=self.execute([("short",2,"eos"),("next",2,"eos")])
@@ -59,6 +59,25 @@ class AdaptiveTests(unittest.TestCase):
         with self.assertRaises(ValueError):a.validate_trace(bad,POLICY,4096)
         self.assertFalse(a.adaptive_policy_ok(dict(POLICY,temperature=.1),4096))
         self.assertFalse(a.adaptive_policy_ok(dict(POLICY,strategy="other"),4096))
+    def test_recovery_only_keeps_healthy_long_draft(self):
+        policy=dict(POLICY,strategy=a.RECOVERY_STRATEGY)
+        row,msg,caps=self.execute([("long first",12,"eos"),("next",2,"eos")],policy=policy)
+        self.assertEqual(caps,[24,24])
+        self.assertEqual(row["outputs"][0]["text"],"long first")
+        self.assertEqual(msg[1][-2]["content"],"long first")
+        self.assertIsNone(row["adaptive_trace"][0]["trigger"])
+        with self.assertRaises(ValueError):a.validate_trace(row,POLICY,4096)
+
+    def test_recovery_only_still_recovers_unhealthy_drafts(self):
+        policy=dict(POLICY,strategy=a.RECOVERY_STRATEGY)
+        for draft in (("partial",24,"limit"),("repeat\nrepeat",4,"eos"),("<think>invalid",4,"eos")):
+            with self.subTest(draft=draft):
+                row,msg,caps=self.execute([draft,("recovered",3,"eos")],("first",),policy=policy)
+                self.assertEqual(caps,[24,72])
+                self.assertEqual(row["outputs"][0]["text"],"recovered")
+                self.assertFalse(any(x["role"]=="assistant" for x in msg[1]))
+                self.assertEqual(row["outcome"],"complete")
+
     def test_full_review_binding(self):
         with tempfile.TemporaryDirectory() as d:
             root=pathlib.Path(d);private=root/"rubrics";private.mkdir();policy=root/"policy.json";policy.write_text(json.dumps(POLICY))
