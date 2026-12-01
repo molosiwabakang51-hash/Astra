@@ -9,9 +9,14 @@ import run_acie_private_model_only as q
 
 P=dict(system="System",max_new_tokens=32,temperature=0.,top_k=1,top_p=1.,min_p=0.,seed=2,enable_thinking=False,threads=4)
 CASE=dict(variant_id="v1",family_id="f1",dimension="context",rubric_sha256="a"*64)
-def reply(**kw):
+def generation_settings(payload):
+    keys = ("temperature", "top_k", "top_p", "min_p", "n_predict", "seed",
+            "repeat_penalty", "presence_penalty", "frequency_penalty", "ignore_eos", "stream")
+    return dict({key: payload[key] for key in keys}, lora=payload.get("lora", []))
+
+def reply(payload=None, **kw):
     return dict(dict(content="answer",stop_type="eos",truncated=False,tokens_predicted=2,
-        generation_settings=dict(temperature=0.,top_k=1,top_p=1.,min_p=0.,n_predict=32)),**kw)
+        generation_settings=generation_settings(payload) if payload else {}),**kw)
 
 class PrivateRunnerTests(unittest.TestCase):
     def test_rubric_commitment_no_key_in_plan(self):
@@ -30,7 +35,7 @@ class PrivateRunnerTests(unittest.TestCase):
             calls.append((path,p))
             if path=="/apply-template":return {"prompt":"Qwen<think>\n\n</think>\n"}
             if path=="/tokenize":return {"tokens":[1,2]}
-            return reply()
+            return reply(p)
         row=q.execute_case(request,CASE,("first","second"),P,128,None)
         self.assertEqual(row["outcome"],"complete")
         self.assertEqual(row["completed_turns"],2)
@@ -54,11 +59,34 @@ class PrivateRunnerTests(unittest.TestCase):
             if path=="/apply-template":return {"prompt":"Qwen< think><think>\n\n</think>"}
             if path=="/tokenize":return {"tokens":[1,2]}
             self.assertEqual(p["lora"],[{"id":0,"scale":1.}])
-            return reply(stop_type="limit")
+            return reply(p, stop_type="limit")
         r=q.execute_case(request,CASE,("x","y"),P,128,1.)
         self.assertEqual(r["outcome"],"failed")
         self.assertEqual(len(r["outputs"]),1)
         self.assertEqual(r["completed_turns"],0)
+    def test_native_readback_mismatch_ends_turn_before_evidence(self):
+        for key, value in (("seed", 2), ("repeat_penalty", 1.2), ("presence_penalty", 0.1),
+                           ("frequency_penalty", 0.1), ("ignore_eos", True), ("stream", 0),
+                           ("lora", [{"id": 0, "scale": 0.5}])):
+            with self.subTest(key=key):
+                completions = []
+                def request(endpoint, payload):
+                    if endpoint == "/apply-template":
+                        return {"prompt": "Qwen<think>\n\n</think>"}
+                    if endpoint == "/tokenize":
+                        return {"tokens": [1, 2]}
+                    result = reply(payload)
+                    completions.append(payload["seed"])
+                    if len(completions) == 2:
+                        result["generation_settings"][key] = value
+                    return result
+
+                row = q.execute_case(request, CASE, ("first", "second", "unreached"), P, 128, 1.)
+                self.assertEqual(completions, [2, 3])
+                self.assertEqual(row["outcome"], "failed")
+                self.assertEqual(row["failure"], "native_or_context_failure")
+                self.assertEqual(row["completed_turns"], 1)
+
     def test_policy(self):
         self.assertTrue(q.policy_ok(P,128))
         for k,v in (("max_new_tokens",100),("threads",True),("temperature",float("nan")),("system","")):
@@ -80,7 +108,7 @@ class PrivateRunnerTests(unittest.TestCase):
                     calls.append(payload["messages"])
                     return {"prompt":"Qwen<think>\n\n</think>"}
                 if endpoint=="/tokenize":return {"tokens":[1,2]}
-                return reply(content="actual output "+str(len(calls)))
+                return reply(payload, content="actual output "+str(len(calls)))
             row=q.execute_case(request,CASE,tuple(turns),P,128,None)
             self.assertEqual(row["completed_turns"],32)
             self.assertEqual(row["outcome"],"complete")
@@ -95,7 +123,7 @@ class PrivateRunnerTests(unittest.TestCase):
                 count+=1
                 return {"prompt":"Qwen<think>\n\n</think>"}
             if endpoint=="/tokenize":return {"tokens":[1]*(100 if count==22 else 2)}
-            return reply()
+            return reply(payload)
         row=q.execute_case(request,CASE,turns,P,128,None)
         self.assertEqual((row["outcome"],row["failure"],row["completed_turns"],row["expected_turns"]),("failed","native_or_context_failure",21,24))
         self.assertEqual(count,22)

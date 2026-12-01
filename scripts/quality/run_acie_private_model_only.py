@@ -22,6 +22,7 @@ PORT=18766
 MAX_RUBRIC=65536
 MAX_REPLY=1000000
 MAX_TURNS=32
+COMPLETION_TOKEN_MARGIN=8
 
 def file_sha(path):
     h=hashlib.sha256()
@@ -70,11 +71,33 @@ def private_plan(root,planned):
 def response(reply,p):
     require(isinstance(reply,dict) and isinstance(reply.get("content"),str),"invalid completion")
     stop=reply.get("stop_type");n=reply.get("tokens_predicted")
-    require(stop in ("eos","word","limit") and type(reply.get("truncated")) is bool and type(n) is int and 0<=n<=p["max_new_tokens"]+8,"invalid native completion boundary")
-    cfg=reply.get("generation_settings",{})
+    require(stop in ("eos","word","limit") and type(reply.get("truncated")) is bool and type(n) is int and 0<=n<=p["max_new_tokens"]+COMPLETION_TOKEN_MARGIN,"invalid native completion boundary")
+    cfg=reply.get("generation_settings")
+    require(isinstance(cfg,dict),"missing native sampling settings")
     for k,v in (("temperature",p["temperature"]),("top_k",p["top_k"]),("top_p",p["top_p"]),("min_p",p["min_p"]),("n_predict",p["max_new_tokens"])):
         require(type(cfg.get(k)) in (float,int) and math.isclose(cfg[k],v,rel_tol=1e-6,abs_tol=1e-8),"sampling mismatch")
     return dict(text=reply["content"],tokens=n,stop=stop,truncated=reply["truncated"])
+
+def committed_response(reply, policy, payload):
+    """Check the pinned server's per-request readback before accepting evidence."""
+    result = response(reply, policy)
+    reported = reply["generation_settings"]
+    for key in ("seed", "ignore_eos", "stream"):
+        actual = reported.get(key)
+        require(type(actual) is type(payload[key]) and actual == payload[key], "sampling mismatch")
+    for key in ("repeat_penalty", "presence_penalty", "frequency_penalty"):
+        actual = reported.get(key)
+        require(type(actual) in (int, float) and actual == payload[key], "penalty mismatch")
+
+    applied = reported.get("lora")
+    expected = payload.get("lora", [])
+    require(isinstance(applied, list) and len(applied) == len(expected), "adapter readback mismatch")
+    for actual, requested in zip(applied, expected, strict=True):
+        require(isinstance(actual, dict) and type(actual.get("id")) is int
+                and type(actual.get("scale")) in (int, float)
+                and actual == requested, "adapter readback mismatch")
+    return result
+
 
 def execute_case(request,case,turns,p,context,scale):
     messages=[{"role":"system","content":p["system"]}]
@@ -97,7 +120,7 @@ def execute_case(request,case,turns,p,context,scale):
                 seed=(p["seed"]+i)%(2**31),cache_prompt=False,stream=False,ignore_eos=False)
             if scale is not None:payload["lora"]=[{"id":0,"scale":scale}]
             before=time.monotonic()
-            result=response(request("/completion",payload),p)
+            result=committed_response(request("/completion",payload),p,payload)
             result["elapsed_ms"]=round((time.monotonic()-before)*1000)
             outputs.append(result)
             if result["stop"]!="eos" or result["truncated"] or not result["text"].strip():

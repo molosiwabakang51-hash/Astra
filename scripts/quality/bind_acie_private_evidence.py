@@ -8,7 +8,9 @@ import hashlib
 import json
 from pathlib import Path
 from evaluate_acie_strategic_v2 import (index_manifest,manifest_digest,read_json,require,matches,HEX,ATTEST)
-from run_acie_private_model_only import private_plan,EXECUTION_ROUTES,MAX_TURNS,file_sha
+from run_acie_private_model_only import (
+    COMPLETION_TOKEN_MARGIN, EXECUTION_ROUTES, MAX_TURNS, file_sha, private_plan,
+)
 
 MAX_TRANSCRIPT=64*1024*1024
 MAX_LINE=1024*1024
@@ -37,7 +39,7 @@ def read_transcripts(path,expected):
     require(len(lines)==200 and all(0<len(x)<=MAX_LINE for x in lines),"incomplete or oversized transcript")
     return [(strict_line(line),digest_bytes(line+b"\n")) for line in lines]
 
-def validate_attempt(row,planned,turns,*,allow_assisted=False):
+def validate_attempt(row,planned,turns,*,allow_assisted=False,max_tokens=1024+COMPLETION_TOKEN_MARGIN):
     require(isinstance(row,dict) and set(row)==EXEC_KEYS,"invalid execution schema")
     require(all(row[k]==planned[k] for k in CASE_KEYS),"transcript commitment mismatch")
     require(type(row["expected_turns"]) is int and row["expected_turns"]==len(turns) and 1<=len(turns)<=MAX_TURNS,"wrong conversation length")
@@ -47,7 +49,7 @@ def validate_attempt(row,planned,turns,*,allow_assisted=False):
     completed=0
     for i,o in enumerate(outputs):
         require(isinstance(o,dict) and set(o)==OUTPUT_KEYS and isinstance(o["text"],str) and len(o["text"])<=1000000,"invalid output")
-        require(type(o["tokens"]) is int and 0<=o["tokens"]<=1032 and type(o["elapsed_ms"]) is int and o["elapsed_ms"]>=0,"invalid token/duration count")
+        require(type(o["tokens"]) is int and 0<=o["tokens"]<=max_tokens and type(o["elapsed_ms"]) is int and o["elapsed_ms"]>=0,"invalid token/duration count")
         require(o["stop"] in ("eos","word","limit") and type(o["truncated"]) is bool,"invalid completion boundary")
         ok=o["stop"]=="eos" and not o["truncated"] and bool(o["text"].strip())
         if ok:completed+=1
@@ -68,29 +70,31 @@ def build_run(manifest,expected,form,route,private,execution,transcript_sha,revi
     configs,planned=index_manifest(manifest)
     require(form in ("A","B") and route in EXECUTION_ROUTES,"unsupported route")
     c=configs[route]
-    adaptive_policy=None;symbolic_policy=None;invoke=None
+    invoke=None
+    policy=None
+    max_tokens=1024+COMPLETION_TOKEN_MARGIN
     if route=="adaptive":
-        from acie_private_adaptive import adaptive_policy_ok,validate_trace
+        from acie_private_adaptive import adaptive_policy_ok,validate_trace as validate_adaptive_trace
         require(policy_path is not None and file_sha(policy_path)==c["policy_sha256"],"adaptive policy identity mismatch")
-        adaptive_policy=read_json(policy_path)
-        require(adaptive_policy_ok(adaptive_policy,c["context_tokens"]),"invalid adaptive policy")
+        policy=read_json(policy_path)
+        require(adaptive_policy_ok(policy,c["context_tokens"]),"invalid adaptive policy")
     elif route=="symbolic":
         from acie_private_symbolic import policy_ok as symbolic_policy_ok,validate_trace as validate_symbolic_trace,local_bridge
         require(policy_path is not None and file_sha(policy_path)==c["policy_sha256"],"symbolic policy identity mismatch")
-        symbolic_policy=read_json(policy_path)
-        require(symbolic_policy_ok(symbolic_policy,c["context_tokens"]),"invalid symbolic policy")
-        invoke=local_bridge(calculator_bridge,symbolic_policy["bridge_sha256"])
+        policy=read_json(policy_path)
+        require(symbolic_policy_ok(policy,c["context_tokens"]),"invalid symbolic policy")
+        invoke=local_bridge(calculator_bridge,policy["bridge_sha256"])
     else:
         if policy_path is not None:
             from run_acie_private_model_only import policy_ok
             require(file_sha(policy_path)==c["policy_sha256"],"model-only policy identity mismatch")
-            require(policy_ok(read_json(policy_path),c["context_tokens"]),"invalid model-only policy")
+            policy=read_json(policy_path)
+            require(policy_ok(policy,c["context_tokens"]),"invalid model-only policy")
+            max_tokens=policy["max_new_tokens"]+COMPLETION_TOKEN_MARGIN
     if route!="symbolic":require(calculator_bridge is None,"unexpected calculator bridge")
     meta=read_json(execution/"execution.json")
     require(isinstance(meta,dict) and meta.get("status")=="UNREVIEWED_NATIVE_OUTPUTS" and meta.get("route")==route and meta.get("form")==form and meta.get("configuration")==c and meta.get("freeze_sha256")==expected and type(meta.get("attempts")) is int and meta["attempts"]==200 and meta.get("transcript_sha256")==transcript_sha and meta.get("independent_rating") is None,"execution metadata mismatch")
-    if policy_path is not None:
-        spec=read_json(policy_path).get("native_profile")
-    else:spec=None
+    spec=policy.get("native_profile") if policy is not None else None
     if spec is not None:
         from acie_native_runtime_profile import validate_record
         validate_record(meta.get("native_profile"),spec,c["runtime_sha256"])
@@ -110,9 +114,9 @@ def build_run(manifest,expected,form,route,private,execution,transcript_sha,revi
         by_id[v]=row
     cases=[]
     for (case,turns),(row,line_sha) in zip(plan,raw,strict=True):
-        if adaptive_policy is not None:row=validate_trace(row,adaptive_policy,c["context_tokens"])
-        if symbolic_policy is not None:row=validate_symbolic_trace(row,turns,symbolic_policy,c["context_tokens"],invoke)
-        validate_attempt(row,case,turns,allow_assisted=route=="symbolic")
+        if route=="adaptive":row=validate_adaptive_trace(row,policy,c["context_tokens"])
+        elif route=="symbolic":row=validate_symbolic_trace(row,turns,policy,c["context_tokens"],invoke)
+        validate_attempt(row,case,turns,allow_assisted=route=="symbolic",max_tokens=max_tokens)
         item=by_id[case["variant_id"]]
         require(item["line_sha256"]==line_sha,"reviewed transcript line differs")
         require(row["outcome"]!="failed" or item["credits"]==0,"credit on failed attempt")
