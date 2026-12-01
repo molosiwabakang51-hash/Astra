@@ -1,8 +1,9 @@
 """Audit the canonical ACIE ledger and bulk batch register without changing checkboxes.
 
-A checked legacy row is explicitly integrated engineering, not necessarily
-validated capability. Unchecked means no integrated evidence recorded here,
-not proof of absence of implementation. Formal R-register is separate.
+Legacy engineering checks include investigations and partial integration;
+never infer complete implementation or integration from them. Explicit stage
+claims are structurally checked, not independently authenticated. Formal
+R-register is separate.
 """
 import argparse,json,re
 from pathlib import Path
@@ -24,7 +25,7 @@ def parse_ledger(text):
         for row in group:
             mark,ident,title=row.groups()
             require(ident==f"ACIE-{len(rows)+1:03d}" and ident not in rows,"canonical sequence")
-            rows[ident]=dict(title=title,category=name,legacy_integrated=mark=="x")
+            rows[ident]=dict(title=title,category=name,legacy_engineering_checked=mark=="x")
             ids.append(ident)
         categories.append(dict(name=name,ids=ids))
     require(len(rows)==119,"canonical denominator")
@@ -54,10 +55,9 @@ def audit(ledger,register):
             require(isinstance(d[k],str) and d[k].strip(),"defect field")
         counts[d["status"]]=counts.get(d["status"],0)+1
     claims={s:set() for s in STAGES}
-    # Legacy rows prove only integrated engineering (and hence implementation).
-    for ident,r in rows.items():
-        if r["legacy_integrated"]:
-            claims["implemented"].add(ident);claims["integrated"].add(ident)
+    # The original checkmarks include completed research investigations.
+    # Stage metrics require separate, full-requirement evidence; no promotion
+    # from legacy checks, scoped batches, or successful CI alone.
     for ident,stages in register["requirement_stage_evidence"].items():
         require(ident in rows and isinstance(stages,dict) and set(stages)<=set(STAGES),"stage identity")
         for stage,claim in stages.items():
@@ -67,13 +67,15 @@ def audit(ledger,register):
     require(claims["integrated"]<=claims["implemented"],"integrated without implementation")
     require(claims["testing_passed"]<=claims["implemented"],"tested without implementation")
     require(claims["verified"]<=claims["testing_passed"] & claims["integrated"],"verified without testing/integration")
-    result={"denominator":119,"scope_advanced":len(advanced),"legacy_integrated":sum(r["legacy_integrated"] for r in rows.values()),
-        "confirmed_stage_lower_bounds":{s:len(v) for s,v in claims.items()},
-        "unknown_or_not_confirmed":{s:119-len(v) for s,v in claims.items()},
+    result={"denominator":119,"scope_advanced":len(advanced),"legacy_engineering_checked":sum(r["legacy_engineering_checked"] for r in rows.values()),
+        "explicit_stage_claims":{s:len(v) for s,v in claims.items()},
+        "unknown_or_not_documented":{s:119-len(v) for s,v in claims.items()},
+        "stage_note":"Explicit full-requirement stage claims with references, not independently authenticated evidence; missing claims are unknown, not proof of absence.",
         "formal_acceptance":"separate R-register; not inferred",
         "defect_counts":counts,
         "categories":[dict(name=c["name"],denominator=len(c["ids"]),scope_advanced=len(advanced.intersection(c["ids"])),
-            confirmed={s:len(v.intersection(c["ids"])) for s,v in claims.items()}) for c in categories]}
+            legacy_engineering_checked=sum(rows[i]["legacy_engineering_checked"] for i in c["ids"]),
+            explicit_stage_claims={s:len(v.intersection(c["ids"])) for s,v in claims.items()}) for c in categories]}
     return result
 def main():
     p=argparse.ArgumentParser(description=__doc__)
