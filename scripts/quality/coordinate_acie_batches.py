@@ -72,8 +72,6 @@ def validate(queue, canonical):
         for dep in task["dependencies"]:
             if dep not in tasks or dep == key:
                 raise ValueError(f"invalid dependency: {key} -> {dep}")
-            if task["status"] in {"active", "done"} and tasks[dep]["status"] != "done":
-                raise ValueError(f"unfinished dependency for {key}: {dep}")
     visiting, visited = set(), set()
 
     def visit(key):
@@ -89,6 +87,12 @@ def validate(queue, canonical):
 
     for key in tasks:
         visit(key)
+    # Structural cycle errors take precedence over readiness errors. Both
+    # constraints remain mandatory; never classify cyclic work as ready.
+    for key, task in tasks.items():
+        for dep in task["dependencies"]:
+            if task["status"] in {"active", "done"} and tasks[dep]["status"] != "done":
+                raise ValueError(f"unfinished dependency for {key}: {dep}")
     return tasks
 
 
