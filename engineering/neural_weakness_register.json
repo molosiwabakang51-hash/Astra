@@ -1,0 +1,147 @@
+{
+  "schema_version": 1,
+  "as_of": "2026-12-01",
+  "purpose": "Ranked research hypotheses, not independently verified intelligence scores. Do not infer cause from association.",
+  "stable_production": "Unmodified pinned Qwen3 1.7B GGUF; no candidate promoted.",
+  "independent_rating": "NOT ESTABLISHED",
+  "ranked": [
+    {
+      "id": "NW-01",
+      "rank": 1,
+      "severity": "critical",
+      "domains": [
+        "contextual continuity",
+        "multi-turn reasoning",
+        "uncertainty recognition",
+        "generalisation"
+      ],
+      "observations": "Recovered #608: correct history 12/24, wrong history 6/24 for base and both learned arms. Wrong-history per domain: retention 0/6, deletion 0/6, replacement 6/6, difference 0/6 for all. Wrong-answer echoes 12→10 but strict correctness unchanged. Some adapted difference outputs contain the correct arithmetic expression rather than required standalone answer; strict metric preserved.",
+      "evidence": [
+        "run 46325174715",
+        "artifact 15336264491",
+        "report SHA256 09fe60c194865a3d00dd2852cd30c9c9313caff92d3bcc2e82edbf386f2ddbc5"
+      ],
+      "suspected_cause": "Overreliance on prior assistant assertions and insufficient state tracking; not proven causal.",
+      "alternatives": [
+        "Weak learned state representation",
+        "Format nonadherence",
+        "Insufficient adaptation dose",
+        "Gradient interference with existing capabilities",
+        "Prompt or context construction effects"
+      ],
+      "intervention": "Matched contextual training plus broad train-only rehearsal, compare ordinary gradient average with conflict projection.",
+      "information_gain": "Measures actual gradient conflict frequency and whether mitigation improves learned contextual robustness over matched rehearsal.",
+      "compute": "Two arms, 24 paired target/anchor optimizer updates each; 496 fixed planned inference turns, CPU FP32; actual cost pending.",
+      "retention_risk": "Query-only LoRA can still suppress knowledge, prior reasoning or response termination.",
+      "criteria": "Predeclared development continuation gate: positive fresh live correctness versus both base and rehearsal, no paired retention loss, no worsening history or completion. No production promotion on narrow public suite.",
+      "next": "Recover #656 exact-head workflow 46658914047; evaluate all rows, gradients, paired losses, model-only live outputs and retention."
+    },
+    {
+      "id": "NW-02",
+      "rank": 2,
+      "severity": "critical",
+      "domains": [
+        "general reasoning",
+        "logical uncertainty",
+        "retention"
+      ],
+      "observations": "#637 strict free logic base/parent 18/24 vs learned 11/24; UNKNOWN 4/8→0/8; #641 whole-adapter .50 dose returned aggregate 18/24, three gains/three losses.",
+      "evidence": [
+        "#637 artifact 15410677570",
+        "#641 artifact 15432522213"
+      ],
+      "suspected_cause": "Short answer-only continuation may bias response format or decision boundaries; causality unestablished.",
+      "alternatives": [
+        "Higher learning rate/dose",
+        "Conditional label objective",
+        "Insufficient balanced rationale data",
+        "Forced-label scoring confound"
+      ],
+      "intervention": "Do not repeat rejected continuation; compare fresh balanced reasoning trajectories with retention-preserving objectives only after #656 evidence.",
+      "information_gain": "Separates forced label improvement from genuine free generation and uncertainty.",
+      "compute": "Not allocated; scope prospective controlled comparison after current workflow.",
+      "retention_risk": "High: seven prior correct answers lost.",
+      "criteria": "Prospective matched control, actual free responses, no unacceptable per-domain losses, fresh generalization and native transfer.",
+      "next": "Recover #656, then rank next distinct objective; avoid duplicate active training."
+    },
+    {
+      "id": "NW-03",
+      "rank": 3,
+      "severity": "high",
+      "domains": [
+        "mathematical reasoning",
+        "abstract transfer",
+        "termination"
+      ],
+      "observations": "#636 at 768 token cap base/answer/trace 2/2/1 of16; 15/16 complete each. At 256 all 16 incomplete. #608 0/12 math, all incomplete at 96.",
+      "evidence": [
+        "#636 artifact 15420957409",
+        "#608 artifact 15336264491"
+      ],
+      "suspected_cause": "Token-budget failure explains incomplete answers but does not explain poor completed correctness.",
+      "alternatives": [
+        "Prompt-induced verbosity",
+        "Learned algorithmic gap",
+        "Quantization effects",
+        "Format adherence"
+      ],
+      "intervention": "Preserve strict metrics and compare matched budgets; prioritize held-out algorithmic reasoning rather than narrow rote examples.",
+      "information_gain": "Distinguishes completion and genuine reasoning failure.",
+      "compute": "#656 192-token fixed matched diagnostic; not directly comparable to historical caps.",
+      "retention_risk": "Narrow arithmetic training may degrade broad semantics and live context.",
+      "criteria": "Improved fresh transfer with retained prior competencies and actual native replay.",
+      "next": "Analyze completion separately from correctness in #656."
+    },
+    {
+      "id": "NW-04",
+      "rank": 4,
+      "severity": "high",
+      "domains": [
+        "native transfer",
+        "generalisation",
+        "factual retention"
+      ],
+      "observations": "#605 base/clean math 4/20→19/20 but live 43/64→36/64 and knowledge 28/32→26/32. No candidate passed promotion gate.",
+      "evidence": [
+        "#605 artifact 15332437322"
+      ],
+      "suspected_cause": "Adaptation interferes across capabilities; native/runtime effects possible.",
+      "alternatives": [
+        "Layer placement",
+        "Quantization/backend identity",
+        "Training distribution",
+        "EOS policy"
+      ],
+      "intervention": "Only transfer candidates that first satisfy prospectively declared model-only development and retention gates; preserve pinned runtime/profile and exact tensors.",
+      "information_gain": "Tests whether verified FP32 gains survive deployment quantization.",
+      "compute": "Deferred until eligible candidate exists.",
+      "retention_risk": "High.",
+      "criteria": "Exact lineage and matched native controls; reject consequential regressions; handset separate.",
+      "next": "Do not launch native transfer of #656 until raw FP32 evidence supports it."
+    },
+    {
+      "id": "NW-05",
+      "rank": 5,
+      "severity": "critical_dependency",
+      "domains": [
+        "all ten intelligence domains"
+      ],
+      "observations": "No independent comprehensive baseline or private custodian; cannot quantify neural-only threshold or official 80/90 gaps.",
+      "evidence": [
+        "docs/acie-strategic-assessment-v2.md",
+        "issue #166",
+        "PR #611"
+      ],
+      "suspected_cause": "External reviewer and physical-device access unavailable.",
+      "alternatives": [
+        "Public development evidence can support prioritization but not independence"
+      ],
+      "intervention": "Preserve v2 private harness, freeze separate neural gate after trustworthy baseline, execute actual public diagnostics and complete E/F routes.",
+      "information_gain": "Establishes auditable comprehensive baseline and acceptance.",
+      "compute": "Two forms × 200 cases × six routes required; stage reproducibly.",
+      "retention_risk": "Benchmark contamination if private material exposed.",
+      "criteria": "External custodian, frozen protocol, genuine independent review and physical evidence.",
+      "next": "Keep ratings NOT ESTABLISHED; proceed with public actual runs without contaminating independent material."
+    }
+  ]
+}
