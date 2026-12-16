@@ -1,7 +1,7 @@
 name: Qwen3 cross-domain retention gradient screening
 on:
   pull_request:
-    branches: [main]
+    branches: [main, intelligence/screened-gradient-interference-1208]
     paths:
       - '.github/workflows/qwen3-retention-gradient-screen.yml'
       - 'scripts/quality/qwen_retention_curriculum.py'
