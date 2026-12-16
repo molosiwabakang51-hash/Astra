@@ -3,6 +3,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "quality"))
 import qwen_retention_curriculum as q
 import qwen_history_lure_contrastive as history
 import qwen_full_answer_retention as heldout
+import screen_qwen_retention_gradient_conflicts as screen
 
 class RetentionCurriculumTests(unittest.TestCase):
     def test_balanced_disjoint_train_curriculum(self):
@@ -14,6 +15,16 @@ class RetentionCurriculumTests(unittest.TestCase):
         self.assertFalse({r.question for r in rows} & {r.question for r in heldout.cases()})
         self.assertFalse({r.question for r in rows} & {c.initial for c in history.suite(True)})
         self.assertEqual(q.digest(rows), q.digest(q.curriculum()))
+
+
+    def test_conflict_matching_is_deterministic_and_thresholded(self):
+        matrix = [[-0.5, -0.2, 0.0], [-0.4, 0.0, 0.0], [0.0, 0.0, 0.5]]
+        pairs, count = screen.matching(matrix)
+        self.assertEqual((pairs, count), ([1, 0, 2], 2))
+        self.assertEqual(screen.matching(matrix), (pairs, count))
+        self.assertEqual(screen.matching([[-0.049]]), ([0], 0))
+        with self.assertRaises(ValueError):
+            screen.matching([[float("nan")]])
 
     def test_answer_and_prompt_contract(self):
         class Tokenizer:
