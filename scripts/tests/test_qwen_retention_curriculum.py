@@ -30,9 +30,9 @@ class RetentionCurriculumTests(unittest.TestCase):
         class Tokenizer:
             eos_token_id = 99
             def apply_chat_template(self, messages, **kwargs):
-                self.assertEqual(messages[0]["role"], "system")
-                self.assertEqual(messages[1]["role"], "user")
-                self.assertTrue(kwargs["add_generation_prompt"])
+                assert messages[0]["role"] == "system"
+                assert messages[1]["role"] == "user"
+                assert kwargs["add_generation_prompt"]
                 return [1, 2, 3]
             def encode(self, text, **kwargs):
                 return [ord(c) for c in text]
