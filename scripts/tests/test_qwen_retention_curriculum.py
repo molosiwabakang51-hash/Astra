@@ -43,5 +43,11 @@ class RetentionCurriculumTests(unittest.TestCase):
         self.assertEqual(ids[-1], tok.eos_token_id)
         self.assertEqual(labels[-1], tok.eos_token_id)
 
+    def test_missing_eos_is_rejected(self):
+        class NoEos:
+            eos_token_id = None
+        with self.assertRaises(ValueError):
+            q.encode(NoEos(), q.curriculum()[0])
+
 if __name__ == "__main__":
     unittest.main()
