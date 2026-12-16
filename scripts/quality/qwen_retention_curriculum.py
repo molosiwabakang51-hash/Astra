@@ -50,12 +50,14 @@ def digest(rows):
         ensure_ascii=False, separators=(",", ":")).encode()).hexdigest()
 
 def encode(tokenizer, example, maximum=384):
+    if tokenizer.eos_token_id is None:
+        raise ValueError("Missing EOS token")
     messages = [
         {"role": "system", "content": "Answer the question directly with only the requested short answer. Do not add an explanation."},
         {"role": "user", "content": example.question},
     ]
     prefix = tokenizer.apply_chat_template(messages, tokenize=True, add_generation_prompt=True, enable_thinking=False)
     suffix = tokenizer.encode(example.answer, add_special_tokens=False) + [tokenizer.eos_token_id]
-    if not prefix or not suffix or tokenizer.eos_token_id is None or len(prefix) + len(suffix) > maximum:
+    if not prefix or not suffix or len(prefix) + len(suffix) > maximum:
         raise ValueError("Retention example outside token budget")
     return prefix + suffix, [-100] * len(prefix) + suffix, prefix
