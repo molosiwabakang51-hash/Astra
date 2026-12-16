@@ -56,7 +56,6 @@ class GradientInterferenceTests(unittest.TestCase):
         # Exhaust all 512 bipartite conflict graphs. The selected pairing must
         # remain a permutation and the conflict count must equal an independent
         # maximum-cardinality oracle, including augmenting-path reassignment.
-        import itertools
         def oracle(edges, row=0, used=frozenset()):
             if row == 3:
                 return 0
