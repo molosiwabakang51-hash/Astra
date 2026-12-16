@@ -355,9 +355,4 @@ def run(out):
     if not exact:raise RuntimeError("Base replay drift")
 
 if __name__=="__main__":
-    p=argparse.ArgumentParser(description=__doc__);p.add_argument("output",type=Path);out=p.parse_args().output
-    run(out)
-    # Keep the original #657 result unchanged and append a separately hashed,
-    # train-only cross-domain retention screen under the same CI artifact root.
-    from screen_qwen_retention_gradient_conflicts import run as run_retention_screen
-    run_retention_screen(out/"cross-domain-retention")
+    p=argparse.ArgumentParser(description=__doc__);p.add_argument("output",type=Path);run(p.parse_args().output)
