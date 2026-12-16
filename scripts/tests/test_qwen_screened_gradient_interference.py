@@ -52,6 +52,29 @@ class GradientInterferenceTests(unittest.TestCase):
         self.assertEqual(q.select_pairs([[-.049]]),([0],0))
         with self.assertRaises(ValueError):q.select_pairs([[float("nan")]])
         with self.assertRaises(ValueError):q.select_pairs([[0.,0.]])
+    def test_screening_matching_exhaustive_three_by_three_oracle(self):
+        # Exhaust all 512 bipartite conflict graphs. The selected pairing must
+        # remain a permutation and the conflict count must equal an independent
+        # maximum-cardinality oracle, including augmenting-path reassignment.
+        import itertools
+        def oracle(edges, row=0, used=frozenset()):
+            if row == 3:
+                return 0
+            best = oracle(edges, row + 1, used)
+            for col in edges[row]:
+                if col not in used:
+                    best = max(best, 1 + oracle(edges, row + 1, used | {col}))
+            return best
+        for mask in range(1 << 9):
+            edges = [tuple(j for j in range(3) if mask & (1 << (i * 3 + j)))
+                     for i in range(3)]
+            matrix = [[-0.1 if j in edges[i] else 0.0 for j in range(3)]
+                      for i in range(3)]
+            pairs, count = q.select_pairs(matrix)
+            self.assertEqual(sorted(pairs), [0, 1, 2], msg=f"non-permutation mask={mask}")
+            self.assertEqual(count, oracle(edges), msg=f"non-maximum matching mask={mask}")
+            self.assertEqual(q.select_pairs(matrix), (pairs, count))
+
     def test_exposure_requires_realised_conflict_and_distinct_weights(self):
         training={"rehearsal":{"final_sha256":"a"},"projection":{"final_sha256":"b",
             "metrics":[{"projected":True,"cosine":-.1}]*4}}
