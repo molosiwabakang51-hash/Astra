@@ -7,6 +7,7 @@ on:
       - research/retention-curriculum-gradient-screen
     paths:
       - '.github/workflows/qwen3-cross-domain-retention-intervention.yml'
+      - 'scripts/quality/qwen_retention_gradient_reference.json'
       - 'scripts/quality/train_qwen_screened_gradient_interference.py'
       - 'scripts/quality/qwen_retention_curriculum.py'
       - 'scripts/tests/test_qwen_screened_gradient_interference.py'

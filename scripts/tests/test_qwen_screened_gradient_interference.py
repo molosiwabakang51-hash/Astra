@@ -30,6 +30,24 @@ class GradientInterferenceTests(unittest.TestCase):
         self.assertFalse(q.should_project("rehearsal",-.2))
         with self.assertRaises(ValueError):q.should_project("projection",float("nan"))
 
+    def test_retention_screen_reproduction_allows_only_small_stable_drift(self):
+        reference=q.load_retention_screen_reference()
+        matrix=[row[:] for row in reference["matrix"]]
+        exact=q.compare_retention_screen(matrix,reference)
+        self.assertTrue(exact["pass_gate"])
+        self.assertEqual(exact["max_abs_deviation"],0.)
+        self.assertEqual(exact["reference_conflict_graph_sha256"],
+            "3f5eec47a5099400bbac82dda1d78bfb0617e09900842db5af83c5b51caef77f")
+        matrix[0][1]+=1e-5
+        tolerated=q.compare_retention_screen(matrix,reference)
+        self.assertTrue(tolerated["pass_gate"])
+        self.assertGreater(tolerated["max_abs_deviation"],0.)
+        matrix[0][1]+=1e-4
+        self.assertFalse(q.compare_retention_screen(matrix,reference)["pass_gate"])
+        matrix=[row[:] for row in reference["matrix"]]
+        matrix[0][2]=-.06
+        self.assertFalse(q.compare_retention_screen(matrix,reference)["pass_gate"])
+
     def test_fresh_dialogue_denominator_and_oracles(self):
         rows=q.fresh_dialogues()
         self.assertEqual(len(rows),8)

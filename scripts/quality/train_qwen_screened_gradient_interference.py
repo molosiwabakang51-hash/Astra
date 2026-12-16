@@ -25,6 +25,8 @@ LR=1e-4
 SCREEN_COSINE=-0.05
 MIN_SCREENED=8
 MIN_EXPOSED=4
+SCREEN_REPRODUCTION_ATOL=5e-5
+RETENTION_SCREEN_REFERENCE_SHA256="33b4b6a6c8c6a6f4bb10df631fad5bda8a1c55e067c745274bb31e4a43714c04"
 RETENTION_SCREEN_REFERENCE=dict(
     matrix_sha256="7dc38da1d580ffecb7c21ce3326e4cd6a409c3cc1f1ab461c148eb5f66f5d7d3",
     initial_adapter_sha256="2e6fddbc76d4dfdbcfb98e5f45648b6351b7f441a199bd6349d4be4dacc63d10",
@@ -78,6 +80,53 @@ def screening_seed(anchor_curriculum):
     if anchor_curriculum=="retention":
         return RETENTION_SCREEN_SEED
     raise ValueError("Unknown anchor curriculum")
+
+def load_retention_screen_reference():
+    path=Path(__file__).with_name("qwen_retention_gradient_reference.json")
+    raw=path.read_bytes()
+    if hashlib.sha256(raw).hexdigest()!=RETENTION_SCREEN_REFERENCE_SHA256:
+        raise RuntimeError("Retention screen reference digest mismatch")
+    return json.loads(raw)
+
+def compare_retention_screen(matrix, reference):
+    expected=reference.get("matrix")
+    if not expected or any(len(row)!=len(expected) for row in expected):
+        raise ValueError("Invalid retention screen reference matrix")
+    if reference.get("threshold")!=SCREEN_COSINE:
+        raise ValueError("Retention screen reference threshold mismatch")
+    if len(matrix)!=len(expected) or any(len(row)!=len(expected) for row in matrix):
+        raise ValueError("Retention screen matrix shape mismatch")
+    if any(not math.isfinite(value) for row in matrix for value in row):
+        raise ValueError("Nonfinite retention screen matrix")
+    threshold=reference["threshold"]
+    expected_pairs=reference["matching"]
+    expected_count=reference["conflict_count"]
+    pairs,count=select_pairs(matrix)
+    graph=lambda values:[[value<=threshold for value in row] for row in values]
+    reference_graph,observed_graph=graph(expected),graph(matrix)
+    graph_digest=lambda values:hashlib.sha256(
+        json.dumps(values,separators=(",",":"),allow_nan=False).encode()).hexdigest()
+    observed_flat=[value for row in matrix for value in row]
+    expected_flat=[value for row in expected for value in row]
+    max_deviation=max(abs(a-b) for a,b in zip(observed_flat,expected_flat,strict=True))
+    min_margin=min(abs(value-threshold) for value in (*observed_flat,*expected_flat))
+    observed_digest=hashlib.sha256(
+        json.dumps(matrix,separators=(",",":"),allow_nan=False).encode()).hexdigest()
+    reference_digest=hashlib.sha256(
+        json.dumps(expected,separators=(",",":"),allow_nan=False).encode()).hexdigest()
+    if reference_digest!=RETENTION_SCREEN_REFERENCE["matrix_sha256"]:
+        raise RuntimeError("Retention screen matrix reference digest mismatch")
+    graph_matches=observed_graph==reference_graph
+    matching_matches=pairs==expected_pairs and count==expected_count
+    numerically_close=max_deviation<=SCREEN_REPRODUCTION_ATOL
+    margin_safe=min_margin>SCREEN_REPRODUCTION_ATOL
+    return dict(pass_gate=graph_matches and matching_matches and numerically_close and margin_safe,
+        reference_matrix_sha256=reference_digest,observed_matrix_sha256=observed_digest,
+        reference_conflict_graph_sha256=graph_digest(reference_graph),
+        observed_conflict_graph_sha256=graph_digest(observed_graph),
+        max_abs_deviation=max_deviation,absolute_tolerance=SCREEN_REPRODUCTION_ATOL,
+        min_threshold_margin=min_margin,matching_matches=matching_matches,
+        conflict_graph_matches=graph_matches)
 
 def exposure_gate(training, divergence):
     """Gate on realised exposure, not just the initial screening matrix."""
@@ -265,22 +314,36 @@ def run(out, anchor_curriculum="math"):
     if any(state_digest(state(n))!=initial_sha for n in ARMS):
         raise RuntimeError("Screening changed initial weights")
     permutation,count=select_pairs(matrix)
+    screen_comparison=None
     matrix_sha=hashlib.sha256(json.dumps(matrix,separators=(",",":"),allow_nan=False).encode()).hexdigest()
+    graph=[[value<=SCREEN_COSINE for value in row] for row in matrix]
+    graph_sha=hashlib.sha256(json.dumps(graph,separators=(",",":"),allow_nan=False).encode()).hexdigest()
+    min_margin=min(abs(value-SCREEN_COSINE) for row in matrix for value in row)
     anchors_sha=(retention_train.digest(anchors) if anchor_curriculum=="retention"
         else hashlib.sha256(json.dumps([e.__dict__ for e in anchors],sort_keys=True).encode()).hexdigest())
     manifest=dict(anchor_curriculum=anchor_curriculum,cosines=matrix,anchor_order=permutation,screened_conflicts=count,
         threshold=SCREEN_COSINE,min_screened=MIN_SCREENED,min_exposed=MIN_EXPOSED,
         base_revision=REVISION,screen_seed=screen_seed,initial_sha256=initial_sha,matrix_sha256=matrix_sha,
+        conflict_graph_sha256=graph_sha,min_threshold_margin=min_margin,
         target_sha256=data.digest(train),anchors_sha256=anchors_sha)
     manifest["manifest_sha256"]=hashlib.sha256(json.dumps(manifest,sort_keys=True,separators=(",",":")).encode()).hexdigest()
     save("screening",manifest)
     if anchor_curriculum=="retention":
+        reference=load_retention_screen_reference()
+        screen_comparison=compare_retention_screen(matrix,reference)
         observed=dict(matrix_sha256=matrix_sha,initial_adapter_sha256=initial_sha,
             target_curriculum_sha256=data.digest(train),retention_curriculum_sha256=retention_train.digest(anchors),
             screened_conflicts=count)
-        if observed!=RETENTION_SCREEN_REFERENCE:
+        expected=dict(initial_adapter_sha256=RETENTION_SCREEN_REFERENCE["initial_adapter_sha256"],
+            target_curriculum_sha256=RETENTION_SCREEN_REFERENCE["target_curriculum_sha256"],
+            retention_curriculum_sha256=RETENTION_SCREEN_REFERENCE["retention_curriculum_sha256"],
+            screened_conflicts=RETENTION_SCREEN_REFERENCE["screened_conflicts"])
+        if observed["initial_adapter_sha256"]!=expected["initial_adapter_sha256"] or \
+           observed["target_curriculum_sha256"]!=expected["target_curriculum_sha256"] or \
+           observed["retention_curriculum_sha256"]!=expected["retention_curriculum_sha256"] or \
+           observed["screened_conflicts"]!=expected["screened_conflicts"] or not screen_comparison["pass_gate"]:
             save("report",dict(status="BLOCKED_SCREEN_REPRODUCTION_MISMATCH",screening=manifest,
-                expected_screen=RETENTION_SCREEN_REFERENCE,observed_screen=observed,
+                screen_comparison=screen_comparison,expected_screen=expected,observed_screen=observed,
                 official_ai_rating=None,production_approved=False))
             return
     if count<MIN_SCREENED:
@@ -395,7 +458,7 @@ def run(out, anchor_curriculum="math"):
     control=dict(single=paired(results[ARMS[0]]["single"],results[ARMS[1]]["single"]),dialogues=dialogue_pair(results[ARMS[0]]["dialogues"],results[ARMS[1]]["dialogues"]))
     save("report",dict(status="COMPLETE_PUBLIC_SCREENED_GRADIENT_INTERFERENCE" if exact else "BLOCKED_REPEAT_DRIFT",
         anchor_curriculum=anchor_curriculum,
-        screening=manifest,intervention=gate,
+        screening=manifest,screen_comparison=screen_comparison,intervention=gate,
         base_reproduced=exact,model=MODEL,revision=REVISION,base_weight_sha256=hashes,train_sha256=data.digest(train),
         anchors_sha256=anchors_sha,dev_sha256=data.digest(dev),fresh_dialogue_sha256=live.digest(dialogues),
         config=dict(cap=CAP,lr=LR,seed=SEED,screen_seed=screen_seed,layers=LAYERS),
