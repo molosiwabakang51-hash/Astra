@@ -130,3 +130,8 @@ Governance: preserve all 119 ACIE requirements and existing 29/119 engineering c
 ## Follow-on research initiated — 17 December 2026: cross-domain retention screening
 
 PR #661 (stacked on #657) adds a separate train-only retention curriculum with 24 prompts balanced across factual knowledge, language, arithmetic and grounding. It preserves the existing 32 full-answer retention probes as held-out evaluation only, uses the same pinned Qwen3 1.7B base and target-history objective, and screens a new 24×24 target/retention gradient cosine matrix at the unchanged ≤−0.05 threshold. This is a prospective screening stage only; no adapter training or promotion is included. Focused tests cover dataset disjointness, label masking and deterministic maximum-cardinality matching. GitHub Actions run 49921927859 was observed in progress at this documentation update; no test or gradient result is yet claimed. Do not change canonical completion counts pending verified experiment evidence.
+
+
+### CI correction — 17 December 2026
+
+The first PR #661 workflow run (49921927859) installed the pinned dependencies successfully but the focused test suite failed in its tokenizer test double: it incorrectly called unittest assertion methods on a plain helper object. The Qwen3 gradient-screening step was therefore skipped; this was a test-fixture failure, not a model result. Corrected the fixture to use ordinary assertions, added an explicit missing-EOS rejection test, and retained the deterministic matching test. Follow-up workflow run 49922175578 is pending; no Qwen3 gradient result is yet available. No canonical requirement completion status changed.
