@@ -3,6 +3,33 @@ sys.path.insert(0,str(pathlib.Path(__file__).resolve().parents[1]/"quality"))
 import train_qwen_screened_gradient_interference as q
 
 class GradientInterferenceTests(unittest.TestCase):
+    def test_retention_anchors_are_train_only_and_math_default_is_preserved(self):
+        math_anchors=q.anchor_examples("math")
+        retention_anchors=q.anchor_examples("retention")
+        self.assertEqual(len(math_anchors),24)
+        self.assertEqual(len(retention_anchors),24)
+        self.assertEqual(math_anchors, q.curriculum(True,4))
+        self.assertEqual(q.data.digest(q.data.suite(True)),
+            q.RETENTION_SCREEN_REFERENCE["target_curriculum_sha256"])
+        self.assertEqual(q.retention_train.digest(retention_anchors),
+            q.RETENTION_SCREEN_REFERENCE["retention_curriculum_sha256"])
+        retention_questions={e.question for e in retention_anchors}
+        target_train,target_dev=q.data.suite(True),q.data.suite(False)
+        self.assertFalse(retention_questions & {u for c in target_train for u in (c.initial,c.current)})
+        self.assertFalse(retention_questions & {u for c in target_dev for u in (c.initial,c.current)})
+        self.assertFalse(retention_questions & {c.question for c in q.retention.cases()})
+        with self.assertRaises(ValueError):q.anchor_examples("unknown")
+        self.assertEqual(q.screening_seed("math"),q.SEED)
+        self.assertEqual(q.screening_seed("retention"),830127)
+        with self.assertRaises(ValueError):q.screening_seed("unknown")
+
+    def test_projection_is_limited_to_pre_screened_conflicts(self):
+        self.assertTrue(q.should_project("projection",-.05))
+        self.assertTrue(q.should_project("projection",-.2))
+        self.assertFalse(q.should_project("projection",-.049))
+        self.assertFalse(q.should_project("rehearsal",-.2))
+        with self.assertRaises(ValueError):q.should_project("projection",float("nan"))
+
     def test_fresh_dialogue_denominator_and_oracles(self):
         rows=q.fresh_dialogues()
         self.assertEqual(len(rows),8)

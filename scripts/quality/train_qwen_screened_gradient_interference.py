@@ -8,6 +8,7 @@ import qwen_history_lure_contrastive as data
 import qwen_terminal_margin as terminal
 import qwen_full_answer_retention as retention
 import qwen_live_context as live
+import qwen_retention_curriculum as retention_train
 from qwen_rationale_curriculum import curriculum,encode as encode_math,grade
 from qwen_history_susceptibility import grade as history_grade
 from train_qwen_rationale_transfer import MODEL,REVISION,BASE_HASHES,state_digest
@@ -19,10 +20,18 @@ CAP=192
 LAYERS=(20,21,22,23)
 ARMS=("rehearsal","projection")
 SEED=830126
+RETENTION_SCREEN_SEED=830127
 LR=1e-4
 SCREEN_COSINE=-0.05
 MIN_SCREENED=8
 MIN_EXPOSED=4
+RETENTION_SCREEN_REFERENCE=dict(
+    matrix_sha256="7dc38da1d580ffecb7c21ce3326e4cd6a409c3cc1f1ab461c148eb5f66f5d7d3",
+    initial_adapter_sha256="2e6fddbc76d4dfdbcfb98e5f45648b6351b7f441a199bd6349d4be4dacc63d10",
+    target_curriculum_sha256="4b5de64e87d41d7408f05199d82706c9966a4bf9d9af97d9cafd0f5a8480c63a",
+    retention_curriculum_sha256="9c0b0658418f20a90a670334f1917e52f5a844585c1804c7956d55402b49cbe1",
+    screened_conflicts=13,
+)
 
 def select_pairs(cosines):
     """Deterministic maximum-cardinality matching of conflicting train-only pairs.
@@ -50,6 +59,25 @@ def select_pairs(cosines):
     remaining=iter(j for j in range(n) if j not in owner)
     pairs=[matched[i] if i in matched else next(remaining) for i in range(n)]
     return pairs,count
+
+def should_project(arm, initial_cosine):
+    if arm not in ARMS or not math.isfinite(initial_cosine) or abs(initial_cosine)>1.000001:
+        raise ValueError("Invalid screened projection decision")
+    return arm=="projection" and initial_cosine<=SCREEN_COSINE
+
+def anchor_examples(name):
+    if name=="math":
+        return curriculum(True,4)
+    if name=="retention":
+        return retention_train.curriculum()
+    raise ValueError("Unknown anchor curriculum")
+
+def screening_seed(anchor_curriculum):
+    if anchor_curriculum=="math":
+        return SEED
+    if anchor_curriculum=="retention":
+        return RETENTION_SCREEN_SEED
+    raise ValueError("Unknown anchor curriculum")
 
 def exposure_gate(training, divergence):
     """Gate on realised exposure, not just the initial screening matrix."""
@@ -136,18 +164,21 @@ def dialogue_pair(a,b):
     return dict(n=len(p),gains=sum(not x and y for x,y in p),losses=sum(x and not y for x,y in p),
         both_correct=sum(x and y for x,y in p),neither=sum(not x and not y for x,y in p))
 
-def run(out):
+def run(out, anchor_curriculum="math"):
     import torch,transformers,peft
     import torch.nn.functional as F
     from huggingface_hub import snapshot_download
     from transformers import AutoTokenizer,AutoModelForCausalLM
     from peft import LoraConfig,get_peft_model,get_peft_model_state_dict,set_peft_model_state_dict
     from safetensors.torch import load_file
+    if anchor_curriculum not in ("math","retention"):
+        raise ValueError("Unknown anchor curriculum")
     out.mkdir(parents=True,exist_ok=False)
-    torch.manual_seed(SEED);torch.set_num_threads(min(4,os.cpu_count() or 1))
+    screen_seed=screening_seed(anchor_curriculum)
+    torch.manual_seed(screen_seed);torch.set_num_threads(min(4,os.cpu_count() or 1))
     train,dev=data.suite(True),data.suite(False)
     data.verify_splits(train,dev)
-    anchors=curriculum(True,4)
+    anchors=anchor_examples(anchor_curriculum)
     holdouts=curriculum(False,4)
     dialogues=fresh_dialogues()
     train_users={u for c in train for u in (c.initial,c.current)}|{e.question for e in anchors}
@@ -174,7 +205,11 @@ def run(out):
     set_peft_model_state_dict(model,initial,adapter_name=ARMS[1])
     if state_digest(state(ARMS[1]))!=initial_sha:raise RuntimeError("Initialization mismatch")
     encoded=[data.encode(tok,c)[:3] for c in train]
-    rehearsal=[encode_math(tok,e,True) for e in anchors]
+    rehearsal=(
+        [encode_math(tok,e,True) for e in anchors]
+        if anchor_curriculum=="math"
+        else [retention_train.encode(tok,e) for e in anchors]
+    )
     eval_items=[]
     for wrong in (False,True):
         for c in dev:
@@ -201,7 +236,7 @@ def run(out):
     # Preflight only on the two disjoint training curricula, with identical
     # initial adapter weights and exactly the objectives used during training.
     model.set_adapter(ARMS[0]);model.train()
-    torch.manual_seed(SEED)
+    torch.manual_seed(screen_seed)
     screen_params=[p for p in model.parameters() if p.requires_grad]
     def flat_gradient(loss):
         model.zero_grad(set_to_none=True)
@@ -230,13 +265,24 @@ def run(out):
     if any(state_digest(state(n))!=initial_sha for n in ARMS):
         raise RuntimeError("Screening changed initial weights")
     permutation,count=select_pairs(matrix)
-    manifest=dict(cosines=matrix,anchor_order=permutation,screened_conflicts=count,
+    matrix_sha=hashlib.sha256(json.dumps(matrix,separators=(",",":"),allow_nan=False).encode()).hexdigest()
+    anchors_sha=(retention_train.digest(anchors) if anchor_curriculum=="retention"
+        else hashlib.sha256(json.dumps([e.__dict__ for e in anchors],sort_keys=True).encode()).hexdigest())
+    manifest=dict(anchor_curriculum=anchor_curriculum,cosines=matrix,anchor_order=permutation,screened_conflicts=count,
         threshold=SCREEN_COSINE,min_screened=MIN_SCREENED,min_exposed=MIN_EXPOSED,
-        base_revision=REVISION,initial_sha256=initial_sha,
-        target_sha256=data.digest(train),
-        anchors_sha256=hashlib.sha256(json.dumps([e.__dict__ for e in anchors],sort_keys=True).encode()).hexdigest())
+        base_revision=REVISION,screen_seed=screen_seed,initial_sha256=initial_sha,matrix_sha256=matrix_sha,
+        target_sha256=data.digest(train),anchors_sha256=anchors_sha)
     manifest["manifest_sha256"]=hashlib.sha256(json.dumps(manifest,sort_keys=True,separators=(",",":")).encode()).hexdigest()
     save("screening",manifest)
+    if anchor_curriculum=="retention":
+        observed=dict(matrix_sha256=matrix_sha,initial_adapter_sha256=initial_sha,
+            target_curriculum_sha256=data.digest(train),retention_curriculum_sha256=retention_train.digest(anchors),
+            screened_conflicts=count)
+        if observed!=RETENTION_SCREEN_REFERENCE:
+            save("report",dict(status="BLOCKED_SCREEN_REPRODUCTION_MISMATCH",screening=manifest,
+                expected_screen=RETENTION_SCREEN_REFERENCE,observed_screen=observed,
+                official_ai_rating=None,production_approved=False))
+            return
     if count<MIN_SCREENED:
         save("report",dict(status="BLOCKED_INSUFFICIENT_SCREENED_CONFLICTS",screening=manifest,
             official_ai_rating=None,production_approved=False))
@@ -294,6 +340,7 @@ def run(out):
         ps=[p for _,p in params];opt=torch.optim.AdamW(ps,lr=LR,weight_decay=0.,foreach=False)
         metrics=[];started=time.monotonic()
         for step,((ids,prefix,mask),(aids,labels,aprefix)) in enumerate(zip(encoded,rehearsal,strict=True),1):
+            initial_cosine=matrix[step-1][permutation[step-1]]
             opt.zero_grad(set_to_none=True)
             loss,ce,eos_loss,eos_margin=terminal.objective(model,ids,prefix,mask,eos,True)
             loss.backward();del loss
@@ -309,13 +356,15 @@ def run(out):
             av=float(anchor_loss.detach());anchor_loss.backward();del logits,anchor_loss
             if any(p.grad is None for p in ps):raise RuntimeError("Missing anchor gradient")
             anchor=[p.grad.detach().clone() for p in ps]
-            combined,m=combine(target,anchor,name=="projection")
+            combined,m=combine(target,anchor,should_project(name,initial_cosine))
             if any(p.grad is not None for _,p in model.named_parameters() if not p.requires_grad):raise RuntimeError("Frozen gradient")
             for p,g in zip(ps,combined,strict=True):p.grad=g
             if not torch.isfinite(torch.nn.utils.clip_grad_norm_(ps,1.)):raise RuntimeError("Nonfinite gradient")
             opt.step()
             if any(not torch.isfinite(p).all() for p in ps):raise RuntimeError("Nonfinite parameters")
-            metrics.append(dict(step=step,target_ce=ce,terminal_loss=eos_loss,terminal_margin=eos_margin,anchor_ce=av,**m))
+            metrics.append(dict(step=step,initial_screened_cosine=initial_cosine,
+                screened_conflict=initial_cosine<=SCREEN_COSINE,
+                target_ce=ce,terminal_loss=eos_loss,terminal_margin=eos_margin,anchor_ce=av,**m))
             print(name,"step",step,"/",len(encoded),flush=True)
         opt.zero_grad(set_to_none=True);del opt
         final=state_digest(state(name))
@@ -345,14 +394,19 @@ def run(out):
     comparisons={n:dict(single=paired(results["base"]["single"],results[n]["single"]),dialogues=dialogue_pair(results["base"]["dialogues"],results[n]["dialogues"])) for n in ARMS}
     control=dict(single=paired(results[ARMS[0]]["single"],results[ARMS[1]]["single"]),dialogues=dialogue_pair(results[ARMS[0]]["dialogues"],results[ARMS[1]]["dialogues"]))
     save("report",dict(status="COMPLETE_PUBLIC_SCREENED_GRADIENT_INTERFERENCE" if exact else "BLOCKED_REPEAT_DRIFT",
+        anchor_curriculum=anchor_curriculum,
         screening=manifest,intervention=gate,
         base_reproduced=exact,model=MODEL,revision=REVISION,base_weight_sha256=hashes,train_sha256=data.digest(train),
-        anchors_sha256=hashlib.sha256(json.dumps([e.__dict__ for e in anchors],sort_keys=True).encode()).hexdigest(),
-        dev_sha256=data.digest(dev),fresh_dialogue_sha256=live.digest(dialogues),config=dict(cap=CAP,lr=LR,seed=SEED,layers=LAYERS),
+        anchors_sha256=anchors_sha,dev_sha256=data.digest(dev),fresh_dialogue_sha256=live.digest(dialogues),
+        config=dict(cap=CAP,lr=LR,seed=SEED,screen_seed=screen_seed,layers=LAYERS),
         versions=dict(torch=torch.__version__,transformers=transformers.__version__,peft=peft.__version__),training=training,results=results,
         versus_base=comparisons,projection_vs_rehearsal=control,official_ai_rating=None,production_approved=False,
-        scope="Matched 24 target + 24 rehearsal anchors per arm, 92 held-out single prompts and 32 live turns per arm. Public FP32 CPU only; projection of conflicting target gradients is not a finite-step retention guarantee. No quantized transfer or independent score."))
+        scope=f"Matched 24 target + 24 {anchor_curriculum} anchors per arm, 92 held-out single prompts and 32 live turns per arm. Public FP32 CPU only; projection of screened conflicting target gradients is not a finite-step retention guarantee. No quantized transfer or independent score."))
     if not exact:raise RuntimeError("Base replay drift")
 
 if __name__=="__main__":
-    p=argparse.ArgumentParser(description=__doc__);p.add_argument("output",type=Path);run(p.parse_args().output)
+    p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument("output",type=Path)
+    p.add_argument("--anchor-curriculum",choices=("math","retention"),default="math")
+    args=p.parse_args()
+    run(args.output,args.anchor_curriculum)
