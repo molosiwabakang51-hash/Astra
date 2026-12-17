@@ -130,6 +130,5 @@ class PairedScorerTests(unittest.TestCase):
         self.assertNotIn("\\n", result.stdout)
 
 
-
 if __name__ == "__main__":
     unittest.main()
