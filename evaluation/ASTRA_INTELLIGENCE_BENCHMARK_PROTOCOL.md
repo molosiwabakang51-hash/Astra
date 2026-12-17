@@ -109,3 +109,19 @@ For each evaluation publish:
 ## 9. Current status
 
 No benchmark result is produced by this proposal. The existing Astra experiment reports document limited fixed-set results and non-promoted interventions; they do not constitute independent general intelligence ratings. Physical SM-A566B validation and independent evaluation remain open.
+
+
+## 10. Qwen3-specific generation controls and interpretation
+
+The official Qwen3-1.7B model card describes thinking mode as enabled by default when using its chat template, recommends distinct sampling configurations for thinking and non-thinking modes, and warns against greedy decoding in thinking mode because it can reduce performance and cause repetition. It also recommends standardizing answer formats for math and multiple-choice tasks and keeping only final answers (not internal <think> text) in multi-turn history. Source: [Qwen/Qwen3-1.7B model card — Switching modes and Best Practices](https://huggingface.co/Qwen/Qwen3-1.7B#best-practices).
+
+For a reproducible Astra run:
+
+- Pin the actual chat template and mode directive. Record whether the run uses thinking, non-thinking, or Astra's adaptive policy; do not treat these as the same arm.
+- Record the native llama.cpp sampler implementation and exact effective values for temperature, top-p, top-k, min-p, repetition/presence penalties, seed and output cap. The upstream Transformers recommendations are reference guidance, **not proof** that Astra's com.arm.aichat native wrapper applies identical values.
+- If a setting is inaccessible through the wrapper, mark it unknown and keep it constant across paired arms. Do not infer it from a Kotlin thinking Boolean.
+- Use matched, predeclared answer formatting across arms. Keep exact-match parsers, rubric scoring and output normalization fixed before model outputs are inspected.
+- Store final assistant responses in subsequent dialogue turns; avoid feeding hidden reasoning blocks into history unless the tested deployment deliberately does so and that condition is separately reported.
+- Compare official model-card published scores only as external context. They are not Astra scores and do not establish Q4_K_M GGUF performance, native ARM64 inference quality, or any physical handset result.
+
+This protocol addition is a reproducibility safeguard. It changes no sampler, prompt template, model weights or Android runtime and reports no new benchmark score.
