@@ -155,6 +155,10 @@ class QwenProfileComparisonTests(unittest.TestCase):
                        "3837bf0", "prepare_model()", "llama-server",
                        "run_qwen_profile_comparison.py"):
             self.assertIn(marker, source)
+        self.assertIn("Compare legacy and Qwen3-recommended sampling profiles on the actual model", source)
+        self.assertIn("github.event_name == 'pull_request' || inputs.suite == 'sampling'", source)
+        self.assertIn("--experiment sampling --seed 83712049", source)
+        self.assertIn("- sampling", source)
         self.assertNotIn("schedule:", source)
         self.assertNotIn("secrets.", source)
 
