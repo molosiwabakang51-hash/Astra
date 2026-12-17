@@ -52,6 +52,19 @@ class PairedScorerTests(unittest.TestCase):
         data["dataset_sha256"] = "invalid"
         self.assertTrue(any("SHA-256" in e for e in scorer.validate(data)))
 
+    def test_paired_case_requires_same_max_score_in_both_arms(self):
+        data = fixture()
+        data["candidate"]["responses"][0]["max_score"] = 5
+        errors = scorer.validate(data)
+        self.assertTrue(any("paired case A must use the same max_score" in e
+                            for e in errors))
+
+    def test_unpaired_cases_may_have_different_max_score(self):
+        data = fixture()
+        data["candidate"]["responses"][0]["max_score"] = 5
+        data["candidate"]["responses"][0]["case_id"] = "CANDIDATE_ONLY"
+        self.assertFalse(any("same max_score" in e for e in scorer.validate(data)))
+
 
     def test_non_string_status_values_are_rejected_without_crashing(self):
         for invalid_status in ([], {}, 1, True, None):
