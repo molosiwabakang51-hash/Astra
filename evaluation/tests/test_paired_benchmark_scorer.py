@@ -80,6 +80,12 @@ class PairedScorerTests(unittest.TestCase):
         data["baseline"]["responses"].append(data["baseline"]["responses"][0])
         self.assertTrue(any("duplicate case_id" in e for e in scorer.validate(data)))
 
+    def test_case_ids_with_surrounding_whitespace_rejected(self):
+        data = fixture()
+        data["baseline"]["responses"][0]["case_id"] = "A "
+        self.assertTrue(any("leading or trailing whitespace" in e
+                            for e in scorer.validate(data)))
+
     def test_out_of_range_score_rejected(self):
         data = fixture()
         data["candidate"]["responses"][0]["score"] = 5
