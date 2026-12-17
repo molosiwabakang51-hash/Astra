@@ -97,6 +97,21 @@ class PairedScorerTests(unittest.TestCase):
         self.assertIsNone(result["independent_rating"])
         self.assertEqual("not_decided", result["promotion_decision"])
 
+
+    def test_unpaired_scored_cases_reported_separately(self):
+        data = fixture()
+        data["baseline"]["responses"].append({
+            "case_id": "BASE_ONLY", "score": 4, "max_score": 4, "status": "scored"
+        })
+        data["candidate"]["responses"].append({
+            "case_id": "CANDIDATE_ONLY", "score": 0, "max_score": 4, "status": "scored"
+        })
+        result = scorer.score(data)
+        self.assertEqual({"baseline_only": 1, "candidate_only": 1},
+                         result["unpaired_scored_cases"])
+        self.assertEqual(2, result["paired_scored_count"])
+        self.assertEqual(2, result["union_case_count"])
+
     def test_report_hash_stable(self):
         result = scorer.score(fixture())
         self.assertEqual(scorer.canonical_sha256(result), scorer.canonical_sha256(json.loads(json.dumps(result))))
