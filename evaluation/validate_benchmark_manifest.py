@@ -40,6 +40,17 @@ def normalize_text(text: str) -> str:
     return " ".join(text.casefold().split())
 
 
+def contains_placeholder_value(value: Any) -> bool:
+    """Detect obvious template markers recursively in answer/rubric data."""
+    if isinstance(value, str):
+        return contains_placeholder_marker(value)
+    if isinstance(value, dict):
+        return any(contains_placeholder_value(item) for item in value.values())
+    if isinstance(value, list):
+        return any(contains_placeholder_value(item) for item in value)
+    return False
+
+
 def validate(manifest: Any, strict: bool = False) -> list[str]:
     errors: list[str] = []
     if not isinstance(manifest, dict):
@@ -121,9 +132,21 @@ def validate(manifest: Any, strict: bool = False) -> list[str]:
         errors.append("at least one held_out case is required")
     if strict:
         for index, case in enumerate(cases):
-            if isinstance(case, dict) and isinstance(case.get("prompt"), str):
-                if contains_placeholder_marker(case["prompt"]):
-                    errors.append(f"cases[{index}].prompt contains a placeholder marker")
+            if not isinstance(case, dict):
+                continue
+            prompt = case.get("prompt")
+            if isinstance(prompt, str) and contains_placeholder_marker(prompt):
+                errors.append(f"cases[{index}].prompt contains a placeholder marker")
+            scoring = case.get("scoring")
+            answer_key = case.get("answer_key")
+            if isinstance(scoring, dict) and scoring.get("type") == "rubric":
+                if not isinstance(answer_key, (str, dict, list)) or not answer_key:
+                    errors.append(f"cases[{index}].answer_key requires non-empty rubric criteria in strict mode")
+                elif contains_placeholder_value(answer_key):
+                    errors.append(f"cases[{index}].answer_key contains a placeholder marker")
+            elif isinstance(scoring, dict) and scoring.get("type") == "exact_match":
+                if answer_key is None or contains_placeholder_value(answer_key):
+                    errors.append(f"cases[{index}].answer_key must contain a real expected answer in strict mode")
         if len(cases) < 120:
             errors.append(f"strict mode requires at least 120 cases; found {len(cases)}")
         for domain in sorted(ALLOWED_DOMAINS):
