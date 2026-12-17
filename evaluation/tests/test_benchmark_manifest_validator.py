@@ -46,6 +46,11 @@ class ManifestValidatorTests(unittest.TestCase):
         manifest["cases"][1]["case_id"] = manifest["cases"][0]["case_id"]
         self.assertTrue(any("duplicate case_id" in e for e in validator.validate(manifest)))
 
+    def test_duplicate_prompts_ignoring_case_and_whitespace_are_rejected(self):
+        manifest = json.loads(json.dumps(EXAMPLE))
+        manifest["cases"][1]["prompt"] = "  " + manifest["cases"][0]["prompt"].upper() + "  "
+        self.assertTrue(any("duplicates normalized prompt" in e for e in validator.validate(manifest)))
+
     def test_invalid_track_is_rejected(self):
         manifest = json.loads(json.dumps(EXAMPLE))
         manifest["track"] = "cloud_fallback"
@@ -94,6 +99,12 @@ class ManifestValidatorTests(unittest.TestCase):
         errors = validator.validate(manifest, strict=True)
         self.assertTrue(any("prompt contains a placeholder marker" in e for e in errors))
         self.assertTrue(any("turns contain a placeholder marker" in e for e in errors))
+
+    def test_strict_mode_rejects_duplicate_dialogue_sequences(self):
+        manifest = strict_fixture()
+        manifest["dialogues"][1]["turns"] = list(manifest["dialogues"][0]["turns"])
+        self.assertTrue(any("duplicates normalized turn sequence" in e
+                            for e in validator.validate(manifest, strict=True)))
 
     def test_placeholder_detection_uses_word_boundaries(self):
         for legitimate_text in (
