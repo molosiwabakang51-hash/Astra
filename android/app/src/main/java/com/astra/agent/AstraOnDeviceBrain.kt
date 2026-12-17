@@ -47,6 +47,7 @@ internal class AstraOnDeviceBrain(
     private var engine: InferenceEngine? = null
     private val session = AstraInferenceSession()
     private val verifiedModels = AstraProcessVerifiedModelCache.cache
+    private val recentNativeTimings = AstraInferenceTiming.RecentSamples()
     // Prevent repeated native loads of the identical GGUF after a real
     // loader failure; atomic re-import with a new file identity permits retry.
     private val modelHealth = AstraModelHealth()
@@ -88,6 +89,7 @@ internal class AstraOnDeviceBrain(
     /** Timing only; no prompts, user notes or model-file paths. */
     fun lastInferenceTiming(): String =
         AstraInferenceTiming.describe(lastNativeTiming) + "\n" +
+            recentNativeTimings.describe() + "\n" +
             AstraInferenceAttempt.describe(lastAttempt)
     // A change of consent must not leave old book snippets in native KV-cache.
     private var previousBookContextAllowed: Boolean? = null
@@ -158,6 +160,7 @@ internal class AstraOnDeviceBrain(
                 }
                 withContext(Dispatchers.IO) {
                 val requestStartedNs = System.nanoTime()
+                var modelLoadRequiredForTiming = false
                 require(turns.lastOrNull()?.role == "user") { "A current user turn is required." }
                 val earlierTurns = turns.dropLast(1)
                 val transcriptTail = earlierTurns.takeLast(6).map { it.role to it.content }
@@ -310,6 +313,7 @@ internal class AstraOnDeviceBrain(
                         current.state.value is InferenceEngine.State.ModelReady
                     ) || loadedModelPath != modelPath.absolutePath
                 ) {
+                    modelLoadRequiredForTiming = true
                     phase(AstraInferenceAttempt.Phase.MODEL_LOADING)
                     onPartial("Loading the language model on this phone...")
                     suspend fun loadPreparedModel(path: File) {
@@ -545,8 +549,9 @@ internal class AstraOnDeviceBrain(
                         firstNativeChunkNs,
                         System.nanoTime(),
                         nativeChunkCount,
-                        firstVisiblePublicationNs
-                    )
+                        firstVisiblePublicationNs,
+                        modelLoadRequiredForTiming
+                    )?.also(recentNativeTimings::record)
                 }
                 val visibleReply = if (budgetExhausted) {
                     // Preserve useful visible partial output, but never let a
