@@ -63,7 +63,7 @@ def parse(path):
             seen_run_ids.add(run_id)
             for key in ("first_output_ms", "total_ms"):
                 value = row[key]
-                if not value.isdigit() or len(value) > 9:
+                if not value.isascii() or not value.isdigit() or len(value) > 9:
                     raise ValueError("Timing must be a nonnegative integer in milliseconds")
                 row[key] = int(value)
             if row["first_output_ms"] > row["total_ms"]:
