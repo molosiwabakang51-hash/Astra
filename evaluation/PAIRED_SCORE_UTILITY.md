@@ -10,7 +10,8 @@ mean delta, and an explicitly approximate normal 95% interval for that delta.
   human scoring procedure. This utility does not run Qwen or judge text.
 - Failed, missing, and unscored responses are counted, never silently included as
   zero or silently dropped from the report; paired means use complete pairs only.
-  Review coverage and failure rates alongside the paired metric.
+  Scored cases present in just one arm are reported as unpaired coverage. Review
+  coverage and failure rates alongside the paired metric.
 - The confidence interval is an approximation, especially weak for small samples
   and non-normal distributions. For official small-sample evaluation, prefer a
   predeclared paired bootstrap or randomization method and report it.
