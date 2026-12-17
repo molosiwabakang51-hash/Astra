@@ -95,6 +95,11 @@ class PairedScorerTests(unittest.TestCase):
         data["schema_version"] = True
         self.assertTrue(any("integer 1" in e for e in scorer.validate(data)))
 
+    def test_float_schema_version_rejected(self):
+        data = fixture()
+        data["schema_version"] = 1.0
+        self.assertTrue(any("integer 1" in e for e in scorer.validate(data)))
+
     def test_one_paired_case_has_degenerate_interval(self):
         data = fixture()
         data["baseline"]["responses"] = data["baseline"]["responses"][:1]
