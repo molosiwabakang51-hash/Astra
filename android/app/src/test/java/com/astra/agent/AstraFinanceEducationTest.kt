@@ -175,4 +175,10 @@ class AstraFinanceEducationTest {
         assertTrue(r.contains("does not guarantee"))
         assertFalse(r.contains("guaranteed higher"))
     }
+
+    @org.junit.Test fun workedProblemsAreNotAnsweredWithADefinition() {
+        org.junit.Assert.assertNull(AstraFinanceEducation.respond(
+            "What is P1000 worth after 3 years at 10% simple interest?"))
+        org.junit.Assert.assertNotNull(AstraFinanceEducation.respond("What is simple interest?"))
+    }
 }

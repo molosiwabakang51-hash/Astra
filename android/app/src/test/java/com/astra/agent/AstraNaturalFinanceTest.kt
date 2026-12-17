@@ -163,4 +163,30 @@ class AstraNaturalFinanceTest {
             "What will P10,000 plus P5,000 grow to at 10% for 7 years?"
         ))
     }
+
+    @Test fun declinesQuestionsTheLumpSumCompoundFormulaCannotAnswer() {
+        listOf(
+            "If I invest P1000 at 10% simple interest for 3 years, what will I have?",
+            "What is P1000 worth after 3 years at 10% simple interest?",
+            "If my P1000 investment loses 10% a year for 2 years, what is it worth?",
+            "If my P1000 investment falls by 10% each year for 2 years, what is it worth?",
+            "If I invest P1000 at 10% for 2 years and 6 months, what will it be worth?",
+            "If I save P1000 at 10% for 1 year 6 months, what will I have?",
+            "If I invest P1000 at 10% for 2 years and a half, what will I have?",
+            "If I invest P1000 at 10% compounded every 6 months for 2 years, what will I have?",
+            "If I invest P1000 per month at 10% for 2 years, what will it be worth?",
+            "If I invest P1000 every year at 10% for 3 years, what will I have?",
+            "If I save P200 monthly at 10% for 2 years, what will I have?"
+        ).forEach { assertNull(it, AstraNaturalFinance.respond(it)) }
+    }
+
+    @Test fun stillAnswersSupportedLumpSumWording() {
+        listOf(
+            "If I invest P1000 at 10% for 3 years, what will I have?",
+            "If I invest P1000 at 10% per year for 3 years, what will I have?",
+            "What is P5000 worth after 5 years at 8% compounded monthly?",
+            "If I invest P1000 at 10% compounded every year for 3 years, what will I have?",
+            "How long will it take to double P1000 at 7%?"
+        ).forEach { assertNotNull(it, AstraNaturalFinance.respond(it)) }
+    }
 }
