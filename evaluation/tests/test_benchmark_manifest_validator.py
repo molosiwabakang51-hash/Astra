@@ -84,6 +84,18 @@ class ManifestValidatorTests(unittest.TestCase):
         self.assertTrue(any("prompt contains a placeholder marker" in e for e in errors))
         self.assertTrue(any("turns contain a placeholder marker" in e for e in errors))
 
+    def test_placeholder_detection_uses_word_boundaries(self):
+        for legitimate_text in (
+            "The student obtained the answer after checking the work.",
+            "Discuss the methodology and document its assumptions.",
+            "A prompt asks whether a placeholder concept is useful in software design.",
+        ):
+            with self.subTest(text=legitimate_text):
+                self.assertFalse(validator.contains_placeholder_marker(legitimate_text))
+        for marker_text in ("TODO: author a real task", "TBD", "lorem ipsum", "replace with a verified question"):
+            with self.subTest(text=marker_text):
+                self.assertTrue(validator.contains_placeholder_marker(marker_text))
+
     def test_boolean_schema_version_rejected(self):
         manifest = json.loads(json.dumps(EXAMPLE))
         manifest["schema_version"] = True
