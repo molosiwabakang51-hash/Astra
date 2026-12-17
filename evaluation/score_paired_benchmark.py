@@ -120,7 +120,6 @@ def score(data: dict[str, Any]) -> dict[str, Any]:
         "failed_responses": failures,
         "independent_review_metadata_present": (
             review["human_raters"] >= 2 and review["blind"] and review["adjudicated"]
-        )
         ),
         "independent_rating": None,
         "promotion_decision": "not_decided",
@@ -151,11 +150,11 @@ def main() -> int:
         return 2
     errors = validate(data)
     if errors:
-        print("\\n".join(f"ERROR: {error}" for error in errors))
+        print("\n".join(f"ERROR: {error}" for error in errors))
         return 1
     report = score(data)
     report["report_sha256"] = canonical_sha256(report)
-    rendered = json.dumps(report, indent=2, ensure_ascii=False) + "\\n"
+    rendered = json.dumps(report, indent=2, ensure_ascii=False) + "\n"
     if args.output:
         try:
             args.output.write_text(rendered, encoding="utf-8")
