@@ -129,6 +129,39 @@ class PairedScorerTests(unittest.TestCase):
         self.assertIn("ERROR: schema_version must equal integer 1\n", result.stdout)
         self.assertNotIn("\\n", result.stdout)
 
+    def test_boolean_schema_version_rejected(self):
+        data = fixture()
+        data["schema_version"] = True
+        self.assertTrue(any("integer 1" in e for e in scorer.validate(data)))
+
+    def test_cli_emits_parseable_json_with_real_newline(self):
+        with tempfile.TemporaryDirectory() as directory:
+            input_path = Path(directory) / "input.json"
+            input_path.write_text(json.dumps(fixture()), encoding="utf-8")
+            result = subprocess.run(
+                [sys.executable, str(SCRIPT), str(input_path)],
+                capture_output=True, text=True, check=False,
+            )
+        self.assertEqual(0, result.returncode, result.stderr)
+        report_text = result.stdout.split("\\nScope:", 1)[0]
+        report = json.loads(report_text)
+        self.assertEqual("not_decided", report["promotion_decision"])
+        self.assertIn("\\nScope:", result.stdout)
+
+    def test_cli_validation_errors_are_separate_lines(self):
+        data = fixture()
+        data["schema_version"] = True
+        with tempfile.TemporaryDirectory() as directory:
+            input_path = Path(directory) / "input.json"
+            input_path.write_text(json.dumps(data), encoding="utf-8")
+            result = subprocess.run(
+                [sys.executable, str(SCRIPT), str(input_path)],
+                capture_output=True, text=True, check=False,
+            )
+        self.assertEqual(1, result.returncode)
+        self.assertIn("ERROR: schema_version must equal integer 1\\n", result.stdout)
+        self.assertNotIn("\\\\n", result.stdout)
+
 
 if __name__ == "__main__":
     unittest.main()
