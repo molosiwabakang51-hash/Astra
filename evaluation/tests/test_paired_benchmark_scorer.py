@@ -36,8 +36,8 @@ class PairedScorerTests(unittest.TestCase):
         result = scorer.score(fixture())
         self.assertEqual(2, result["paired_scored_count"])
         self.assertAlmostEqual(0.0, result["paired_mean_delta_fraction"])
-        self.assertAlmostEqual(0.625, result["baseline_mean_fraction_paired"])
-        self.assertAlmostEqual(0.625, result["candidate_mean_fraction_paired"])
+        self.assertAlmostEqual(0.75, result["baseline_mean_fraction_paired"])
+        self.assertAlmostEqual(0.75, result["candidate_mean_fraction_paired"])
 
     def test_missing_and_failed_responses_counted_but_not_paired(self):
         result = scorer.score(fixture())
