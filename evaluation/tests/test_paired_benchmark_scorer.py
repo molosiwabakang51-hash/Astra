@@ -186,6 +186,7 @@ class PairedScorerTests(unittest.TestCase):
         data["baseline"]["responses"][1]["score"] = 1
         data["baseline"]["responses"][1]["max_score"] = 4
         data["candidate"]["responses"][0]["max_score"] = 5
+        data["candidate"]["responses"][0]["score"] = 3
         errors = scorer.validate(data)
         self.assertTrue(any(".status must be scored" in e for e in errors))
         self.assertTrue(any("duplicate case_id A" in e for e in errors))
