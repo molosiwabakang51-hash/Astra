@@ -182,6 +182,7 @@ class PairedScorerTests(unittest.TestCase):
         data = fixture()
         data["baseline"]["responses"][0]["status"] = []
         data["baseline"]["responses"].append({"case_id": "A", "score": 1, "max_score": 4, "status": "scored"})
+        data["baseline"]["responses"][1]["status"] = "scored"
         data["candidate"]["responses"][0]["max_score"] = 5
         errors = scorer.validate(data)
         self.assertTrue(any(".status must be scored" in e for e in errors))
