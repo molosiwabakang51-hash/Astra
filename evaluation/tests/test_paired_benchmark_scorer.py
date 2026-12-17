@@ -1,5 +1,8 @@
 import importlib.util
 import json
+import subprocess
+import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -97,6 +100,34 @@ class PairedScorerTests(unittest.TestCase):
     def test_report_hash_stable(self):
         result = scorer.score(fixture())
         self.assertEqual(scorer.canonical_sha256(result), scorer.canonical_sha256(json.loads(json.dumps(result))))
+
+    def test_cli_emits_parseable_json_with_real_newline(self):
+        with tempfile.TemporaryDirectory() as directory:
+            input_path = Path(directory) / "input.json"
+            input_path.write_text(json.dumps(fixture()), encoding="utf-8")
+            result = subprocess.run(
+                [sys.executable, str(SCRIPT), str(input_path)],
+                capture_output=True, text=True, check=False,
+            )
+        self.assertEqual(0, result.returncode, result.stderr)
+        report_text = result.stdout.split("\nScope:", 1)[0]
+        report = json.loads(report_text)
+        self.assertEqual("not_decided", report["promotion_decision"])
+        self.assertTrue(report_text.endswith("\n") is False)
+
+    def test_cli_validation_errors_are_separate_lines(self):
+        data = fixture()
+        data["schema_version"] = True
+        with tempfile.TemporaryDirectory() as directory:
+            input_path = Path(directory) / "input.json"
+            input_path.write_text(json.dumps(data), encoding="utf-8")
+            result = subprocess.run(
+                [sys.executable, str(SCRIPT), str(input_path)],
+                capture_output=True, text=True, check=False,
+            )
+        self.assertEqual(1, result.returncode)
+        self.assertIn("ERROR: schema_version must equal integer 1\n", result.stdout)
+        self.assertNotIn("\\n", result.stdout)
 
 
 if __name__ == "__main__":
