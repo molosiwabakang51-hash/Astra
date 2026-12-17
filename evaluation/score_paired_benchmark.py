@@ -35,7 +35,7 @@ def _validate_arm(arm: Any, name: str) -> list[str]:
         else:
             seen.add(case_id)
         status = response.get("status")
-        if status not in {"scored", "failed", "missing"}:
+        if not isinstance(status, str) or status not in {"scored", "failed", "missing"}:
             errors.append(f"{prefix}.status must be scored, failed, or missing")
         if status == "scored":
             score, maximum = response.get("score"), response.get("max_score")
