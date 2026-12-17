@@ -76,6 +76,48 @@ class ManifestValidatorTests(unittest.TestCase):
         manifest["dialogues"] = manifest["dialogues"][:23]
         self.assertTrue(any("requires 24 dialogues" in e for e in validator.validate(manifest, strict=True)))
 
+    def test_boolean_schema_version_rejected(self):
+        manifest = json.loads(json.dumps(EXAMPLE))
+        manifest["schema_version"] = True
+        self.assertTrue(any("integer 1" in e for e in validator.validate(manifest)))
+
+    def test_float_schema_version_rejected(self):
+        manifest = json.loads(json.dumps(EXAMPLE))
+        manifest["schema_version"] = 1.0
+        self.assertTrue(any("integer 1" in e for e in validator.validate(manifest)))
+
+    def test_non_string_domain_and_split_rejected(self):
+        manifest = json.loads(json.dumps(EXAMPLE))
+        manifest["cases"][0]["domain"] = []
+        manifest["cases"][1]["split"] = True
+        errors = validator.validate(manifest)
+        self.assertTrue(any("domain is invalid" in e for e in errors))
+        self.assertTrue(any("split must be development or held_out" in e for e in errors))
+
+    def test_scoring_requires_known_type_and_positive_integer_max(self):
+        for scoring in (
+            {"type": "unknown", "max_points": 4},
+            {"type": "rubric", "max_points": True},
+            {"type": "exact_match", "max_points": 0},
+            {"type": "rubric", "max_points": 4.0},
+        ):
+            with self.subTest(scoring=scoring):
+                manifest = json.loads(json.dumps(EXAMPLE))
+                manifest["cases"][0]["scoring"] = scoring
+                self.assertTrue(any("positive integer max_points" in e
+                                    for e in validator.validate(manifest)))
+
+    def test_exact_match_requires_scalar_answer_key(self):
+        manifest = json.loads(json.dumps(EXAMPLE))
+        manifest["cases"][2]["answer_key"] = {"wrong": "shape"}
+        self.assertTrue(any("scalar for exact_match" in e for e in validator.validate(manifest)))
+
+    def test_case_ids_trimmed_and_unique(self):
+        manifest = json.loads(json.dumps(EXAMPLE))
+        manifest["cases"][0]["case_id"] = "EX-001 "
+        self.assertTrue(any("leading or trailing whitespace" in e
+                            for e in validator.validate(manifest)))
+
 
 if __name__ == "__main__":
     unittest.main()
