@@ -4,7 +4,6 @@ on:
   pull_request:
     branches:
       - main
-    - evaluation/paired-benchmark-scorer-20261217
     paths:
       - 'evaluation/score_paired_benchmark.py'
       - 'evaluation/tests/test_paired_benchmark_scorer.py'
