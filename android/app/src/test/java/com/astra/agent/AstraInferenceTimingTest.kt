@@ -51,4 +51,60 @@ class AstraInferenceTimingTest {
         assertFalse(report.contains("tokens/sec"))
         assertTrue(report.contains("first native output"))
     }
+
+    @Test fun recentPercentilesSeparateModelLoadsFromLoadedSessionReuse() {
+        val recent = AstraInferenceTiming.RecentSamples(capacity = 5)
+        listOf(100L, 200L, 300L).forEach { firstOutput ->
+            recent.record(
+                AstraInferenceTiming.Sample(
+                    firstNativeChunkMs = firstOutput,
+                    requestTotalMs = firstOutput + 400,
+                    nativeChunks = 10,
+                    firstVisiblePublicationMs = firstOutput + 50,
+                    modelLoadRequired = true
+                )
+            )
+        }
+        listOf(10L, 20L).forEach { firstOutput ->
+            recent.record(
+                AstraInferenceTiming.Sample(
+                    firstNativeChunkMs = firstOutput,
+                    requestTotalMs = firstOutput + 40,
+                    nativeChunks = 5,
+                    firstVisiblePublicationMs = firstOutput + 5
+                )
+            )
+        }
+
+        val report = recent.describe()
+        assertTrue(report.contains("native model load required (n=3)"))
+        assertTrue(report.contains("first native output P50 200 ms / P95 300 ms"))
+        assertTrue(report.contains("first visible publication P50 250 ms / P95 350 ms"))
+        assertTrue(report.contains("full request P50 600 ms / P95 700 ms"))
+        assertTrue(report.contains("loaded native model reused (n=2)"))
+        assertTrue(report.contains("first native output P50 10 ms / P95 20 ms"))
+        assertTrue(report.contains("full request P50 50 ms / P95 60 ms"))
+        assertTrue(report.contains("only the last 5 successful requests"))
+    }
+
+    @Test fun recentTimingHistoryIsBoundedAndEmptyVisibleDataStaysUnavailable() {
+        val recent = AstraInferenceTiming.RecentSamples(capacity = 2)
+        assertEquals("No recent successful timing samples.", recent.describe())
+        repeat(3) { index ->
+            recent.record(
+                AstraInferenceTiming.Sample(
+                    firstNativeChunkMs = (index + 1).toLong(),
+                    requestTotalMs = (index + 10).toLong(),
+                    nativeChunks = 1
+                )
+            )
+        }
+
+        val report = recent.describe()
+        assertTrue(report.contains("loaded native model reused (n=2)"))
+        assertTrue(report.contains("first native output P50 2 ms / P95 3 ms"))
+        assertTrue(report.contains("first visible publication unavailable (n=0)"))
+        assertTrue(report.contains("only the last 2 successful requests"))
+        assertFalse(report.contains("first native output P50 1 ms"))
+    }
 }
