@@ -78,19 +78,27 @@ def score(data: dict[str, Any]) -> dict[str, Any]:
     paired: list[tuple[float, float]] = []
     missing = {"baseline": 0, "candidate": 0}
     failures = {"baseline": 0, "candidate": 0}
+    unpaired = {"baseline_only": 0, "candidate_only": 0}
     for case_id in ids:
         values = []
         for name in ("baseline", "candidate"):
             item = arms[name].get(case_id)
-            if item is None or item["status"] != "scored":
+            if item is None:
                 missing[name] += 1
-                if item and item["status"] == "failed":
+                values.append(None)
+            elif item["status"] != "scored":
+                missing[name] += 1
+                if item["status"] == "failed":
                     failures[name] += 1
                 values.append(None)
             else:
                 values.append(item["score"] / item["max_score"])
         if all(v is not None for v in values):
             paired.append((values[0], values[1]))
+        elif values[0] is not None and values[1] is None:
+            unpaired["baseline_only"] += 1
+        elif values[0] is None and values[1] is not None:
+            unpaired["candidate_only"] += 1
     deltas = [candidate - baseline for baseline, candidate in paired]
     mean_delta = sum(deltas) / len(deltas) if deltas else None
     if len(deltas) > 1:
@@ -118,6 +126,7 @@ def score(data: dict[str, Any]) -> dict[str, Any]:
         "approximate_normal_95_percent_ci_delta": ci,
         "missing_or_unscored": missing,
         "failed_responses": failures,
+        "unpaired_scored_cases": unpaired,
         "independent_review_metadata_present": (
             review["human_raters"] >= 2 and review["blind"] and review["adjudicated"]
         ),
