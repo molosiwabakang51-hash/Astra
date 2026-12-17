@@ -28,6 +28,7 @@ class GradientInterferenceTests(unittest.TestCase):
         self.assertTrue(q.should_project("projection",-.2))
         self.assertFalse(q.should_project("projection",-.049))
         self.assertFalse(q.should_project("rehearsal",-.2))
+        self.assertFalse(q.should_project("ratio_capped",-.2))
         with self.assertRaises(ValueError):q.should_project("projection",float("nan"))
 
     def test_retention_screen_reproduction_allows_only_small_stable_drift(self):
@@ -102,6 +103,13 @@ class GradientInterferenceTests(unittest.TestCase):
         training["projection"]["final_sha256"]="b"
         training["projection"]["metrics"]=[{"projected":True,"cosine":-.001}]*4
         self.assertFalse(q.exposure_gate(training,.01)["pass_gate"])
+    def test_ratio_capped_exposure_requires_actual_scaling_and_distinct_weights(self):
+        training={"rehearsal":{"final_sha256":"a"},"ratio_capped":{"final_sha256":"b",
+            "metrics":[{"balanced":True}]*q.MIN_BALANCED_EXPOSURE}}
+        self.assertTrue(q.balance_exposure_gate(training,.01)["pass_gate"])
+        self.assertFalse(q.balance_exposure_gate(training,0.)["pass_gate"])
+        training["ratio_capped"]["metrics"]=[{"balanced":False}]*24
+        self.assertFalse(q.balance_exposure_gate(training,.01)["pass_gate"])
     def test_actual_gradient_projection(self):
         try:import torch
         except ImportError:self.skipTest("torch unavailable in lightweight CI")
@@ -119,4 +127,22 @@ class GradientInterferenceTests(unittest.TestCase):
             self.assertFalse(z["projected"])
             for u,v in zip(x,y):torch.testing.assert_close(u,v,rtol=0.,atol=0.)
         with self.assertRaises(ValueError):q.combine([torch.tensor([float("nan")])],[torch.ones(1)],True)
+    def test_target_norm_cap_is_bounded_and_leaves_small_gradients_unchanged(self):
+        try:import torch
+        except ImportError:self.skipTest("torch unavailable in lightweight CI")
+        target=[torch.tensor([10.,0.])]
+        anchor=[torch.tensor([1.,0.])]
+        combined,metrics=q.combine(target,anchor,False,4.)
+        torch.testing.assert_close(combined[0],torch.tensor([2.5,0.]))
+        self.assertEqual(metrics["target_anchor_norm_ratio"],10.)
+        self.assertAlmostEqual(metrics["target_scale"],.4)
+        self.assertAlmostEqual(metrics["scaled_target_norm_sq"],16.)
+        _,unchanged=q.combine([torch.tensor([2.,0.])],anchor,False,4.)
+        self.assertEqual(unchanged["target_scale"],1.)
+        _,zero_anchor=q.combine(target,[torch.zeros(2)],False,4.)
+        self.assertIsNone(zero_anchor["target_anchor_norm_ratio"])
+        self.assertEqual(zero_anchor["target_scale"],1.)
+        with self.assertRaises(ValueError):q.combine(target,anchor,False,0.)
+        with self.assertRaises(ValueError):q.combine(target,anchor,False,True)
+        with self.assertRaises(ValueError):q.combine(target,anchor,True,4.)
 if __name__=="__main__":unittest.main()

@@ -1,10 +1,11 @@
-name: Qwen3 screened cross-domain retention intervention
+name: Qwen3 bounded gradient-norm retention experiment
 on:
   pull_request:
     branches:
       - main
       - intelligence/screened-gradient-interference-1208
       - research/retention-curriculum-gradient-screen
+      - research/cross-domain-gradient-projection
     paths:
       - '.github/workflows/qwen3-cross-domain-retention-intervention.yml'
       - 'scripts/quality/qwen_retention_gradient_reference.json'
@@ -16,7 +17,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: astra-cross-domain-retention-intervention-${{ github.ref }}
+  group: astra-qwen3-bounded-gradient-balance-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   evaluate:
@@ -37,20 +38,20 @@ jobs:
           python -m pip install --index-url https://download.pytorch.org/whl/cpu torch==2.7.1
           python -m pip install transformers==4.52.4 peft==0.15.2 accelerate==1.7.0 huggingface-hub==0.32.4 safetensors==0.5.3 numpy==2.2.6
           python -m pip check
-      - name: Verify screened projection and data contracts
+      - name: Verify gradient policies and data contracts
         run: |
           python -m unittest discover -s scripts/tests -p test_qwen_screened_gradient_interference.py -v
           python -m unittest discover -s scripts/tests -p test_qwen_retention_curriculum.py -v
-      - name: Train matched arms and evaluate actual Qwen3 1.7B
+      - name: Compare matched Qwen3 1.7B arms
         timeout-minutes: 220
         run: >-
           python scripts/quality/train_qwen_screened_gradient_interference.py
-          evaluation/cross-domain-retention-intervention
+          evaluation/qwen3-bounded-gradient-balance
           --anchor-curriculum retention
       - uses: actions/upload-artifact@v6
         if: always()
         with:
-          name: qwen3-cross-domain-retention-intervention-evidence
-          path: evaluation/cross-domain-retention-intervention/
+          name: qwen3-bounded-gradient-balance-evidence
+          path: evaluation/qwen3-bounded-gradient-balance/
           if-no-files-found: warn
           retention-days: 14
