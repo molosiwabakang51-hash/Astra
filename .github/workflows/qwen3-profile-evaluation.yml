@@ -22,6 +22,7 @@ on:
           - context_transfer
           - context_tail
           - historical
+          - sampling
 permissions:
   contents: read
 concurrency:
@@ -125,6 +126,14 @@ jobs:
           python scripts/quality/run_qwen_profile_comparison.py cpu-build/bin/llama-server --experiment breadth --seed 147806239 > evaluation/breadth-comparison.json
           python scripts/quality/run_qwen_profile_comparison.py cpu-build/bin/llama-server --experiment authority --seed 69173217 > evaluation/authority-comparison.json
           cat evaluation/breadth-comparison.json evaluation/authority-comparison.json >> "$GITHUB_STEP_SUMMARY"
+      - name: Compare legacy and Qwen3-recommended sampling profiles on the actual model
+        if: github.event_name == 'pull_request' || inputs.suite == 'sampling'
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p evaluation
+          python scripts/quality/run_qwen_profile_comparison.py cpu-build/bin/llama-server --experiment sampling --seed 83712049 > evaluation/sampling-comparison.json
+          cat evaluation/sampling-comparison.json >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v6
         with:
           name: qwen3-native-cpu-comparison
