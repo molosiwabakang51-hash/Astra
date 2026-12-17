@@ -1,0 +1,63 @@
+name: Qwen3 native weight repack replay isolation
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/qwen3-native-repack-replay.yml'
+      - 'scripts/quality/evaluate_qwen_native_repack_replay.py'
+      - 'scripts/tests/test_qwen_native_repack_replay.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: astra-native-repack-replay-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  evaluate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    env:
+      HF_HUB_DISABLE_TELEMETRY: '1'
+      OMP_NUM_THREADS: '4'
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Verify exact replay contracts
+        run: python -m unittest discover -s scripts/tests -p test_qwen_native_repack_replay.py -v
+      - name: Recover exact archived experiments and unchanged adapter
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/46322639700" | python -c 'import json,sys; r=json.load(sys.stdin); assert r["head_sha"]=="93043e81b71d54b41e06fda7043130f79f493a7e" and r["conclusion"]=="success"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/46410508852" | python -c 'import json,sys; r=json.load(sys.stdin); assert r["head_sha"]=="e3325375aed9f35b2bf67826f52f723ef135d865" and r["conclusion"]=="success"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/46312633614" | python -c 'import json,sys; r=json.load(sys.stdin); assert r["head_sha"]=="7b958f9f5a29be0483f299f95cd467407cac1145" and r["conclusion"]=="success"'
+          gh run download 46322639700 --repo "$GITHUB_REPOSITORY" --name qwen3-native-history-layer-isolation --dir old
+          gh run download 46410508852 --repo "$GITHUB_REPOSITORY" --name qwen3-native-late-projection-factorial --dir recent
+          gh run download 46312633614 --repo "$GITHUB_REPOSITORY" --name qwen3-native-noisy-history-results --dir source
+          echo '7efb1440e634148f041a71f62dad4d8a4e36b86fc42348a692aa5299745f70ca  old/report.json' | sha256sum -c -
+          echo 'a4bcd2da987f34ff33feb2489a3608c07f857555651f0ca02a24e380755815a5  recent/report.json' | sha256sum -c -
+          echo '4ecd0324dc70f2d15e7c466fc37606b0be4066f72da7d23e1a75f9517f1b471d  source/clean_history.f32.gguf' | sha256sum -c -
+      - name: Prepare pinned model, runtime and tokenizer
+        run: |
+          set -euo pipefail
+          python -c 'import sys; sys.path.insert(0,"scripts"); from prepare_offline_android import prepare_model; prepare_model()'
+          git clone --depth 1 --branch b12248 https://github.com/ggml-org/llama.cpp.git cpu-llama
+          [[ "$(git -C cpu-llama rev-parse HEAD)" == 3837bf0* ]]
+          cmake -S cpu-llama -B cpu-build -G Ninja -DCMAKE_BUILD_TYPE=Release -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_EXAMPLES=OFF -DLLAMA_BUILD_TOOLS=ON -DLLAMA_BUILD_SERVER=ON -DLLAMA_BUILD_UI=OFF -DLLAMA_USE_PREBUILT_UI=OFF -DGGML_CUDA=OFF
+          cmake --build cpu-build --target llama-server --parallel 4
+          python -m pip install transformers==4.52.4 huggingface-hub==0.32.4 sentencepiece==0.2.0 numpy==2.2.6 jinja2==3.1.6
+          python -m pip check
+      - name: Actual counterbalanced same-host inference
+        timeout-minutes: 90
+        run: python scripts/quality/evaluate_qwen_native_repack_replay.py evaluation/repack-replay old recent source/clean_history.f32.gguf cpu-build/bin/llama-server
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: qwen3-native-repack-replay
+          path: evaluation/repack-replay/
+          if-no-files-found: warn
+          retention-days: 14
