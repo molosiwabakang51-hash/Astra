@@ -55,6 +55,8 @@ def validate(manifest: Any, strict: bool = False) -> list[str]:
 
     ids: set[str] = set()
     held_out = 0
+    domain_counts = {domain: 0 for domain in ALLOWED_DOMAINS}
+    held_out_domain_counts = {domain: 0 for domain in ALLOWED_DOMAINS}
     for index, case in enumerate(cases):
         prefix = f"cases[{index}]"
         if not isinstance(case, dict):
@@ -72,13 +74,18 @@ def validate(manifest: Any, strict: bool = False) -> list[str]:
             errors.append(f"duplicate case_id: {case_id}")
         else:
             ids.add(case_id)
-        if not isinstance(case.get("domain"), str) or case.get("domain") not in ALLOWED_DOMAINS:
+        domain = case.get("domain")
+        if not isinstance(domain, str) or domain not in ALLOWED_DOMAINS:
             errors.append(f"{prefix}.domain is invalid")
+        else:
+            domain_counts[domain] += 1
         split = case.get("split")
         if not isinstance(split, str) or split not in ALLOWED_SPLITS:
             errors.append(f"{prefix}.split must be development or held_out")
         elif split == "held_out":
             held_out += 1
+            if isinstance(domain, str) and domain in ALLOWED_DOMAINS:
+                held_out_domain_counts[domain] += 1
         if not isinstance(case.get("prompt"), str) or not case.get("prompt", "").strip():
             errors.append(f"{prefix}.prompt must be a non-empty string")
         if (not isinstance(case.get("scoring"), dict) or not case.get("scoring")
@@ -105,6 +112,11 @@ def validate(manifest: Any, strict: bool = False) -> list[str]:
                     errors.append(f"cases[{index}].prompt contains a placeholder marker")
         if len(cases) < 120:
             errors.append(f"strict mode requires at least 120 cases; found {len(cases)}")
+        for domain in sorted(ALLOWED_DOMAINS):
+            if domain_counts[domain] < 8:
+                errors.append(f"strict mode requires at least 8 cases in domain {domain}; found {domain_counts[domain]}")
+            if held_out_domain_counts[domain] < 2:
+                errors.append(f"strict mode requires at least 2 held_out cases in domain {domain}; found {held_out_domain_counts[domain]}")
         if held_out / len(cases) < 0.25:
             errors.append(f"strict mode requires at least 25% held_out; found {held_out}/{len(cases)}")
         dialogues = manifest.get("dialogues")
@@ -147,7 +159,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Validate Astra benchmark manifest structure (not model quality).")
     parser.add_argument("manifest", type=Path)
     parser.add_argument("--strict", action="store_true",
-                        help="enforce proposed 120-case, 25%% held-out and 24×5-turn dialogue minimums")
+                        help="enforce proposed 120-case, per-domain coverage, 25%% held-out and 24×5-turn dialogue minimums")
     args = parser.parse_args()
     try:
         manifest = json.loads(args.manifest.read_text(encoding="utf-8"))
