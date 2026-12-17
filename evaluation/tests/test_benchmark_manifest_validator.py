@@ -23,12 +23,12 @@ def strict_fixture():
             "case_id": f"STRICT-{i:03}",
             "domain": "reasoning",
             "split": "held_out" if i < 30 else "development",
-            "prompt": f"Placeholder prompt {i}; replace with independently authored task.",
+            "prompt": f"Evaluate this reasoning problem carefully and state the answer for item {i}.",
             "scoring": {"type": "rubric", "max_points": 4},
             "answer_key": None,
         })
     manifest["dialogues"] = [
-        {"dialogue_id": f"D-{i:02}", "turns": [f"placeholder turn {j}" for j in range(5)]}
+        {"dialogue_id": f"D-{i:02}", "turns": [f"Dialogue {i}, turn {j}: continue discussing a reasoning question." for j in range(5)]}
         for i in range(24)
     ]
     return manifest
@@ -75,6 +75,14 @@ class ManifestValidatorTests(unittest.TestCase):
         manifest = strict_fixture()
         manifest["dialogues"] = manifest["dialogues"][:23]
         self.assertTrue(any("requires 24 dialogues" in e for e in validator.validate(manifest, strict=True)))
+
+    def test_strict_mode_rejects_placeholder_prompts_and_dialogue_turns(self):
+        manifest = strict_fixture()
+        manifest["cases"][0]["prompt"] = "TODO: replace with a real task"
+        manifest["dialogues"][0]["turns"][0] = "placeholder dialogue turn"
+        errors = validator.validate(manifest, strict=True)
+        self.assertTrue(any("prompt contains a placeholder marker" in e for e in errors))
+        self.assertTrue(any("turns contain a placeholder marker" in e for e in errors))
 
     def test_boolean_schema_version_rejected(self):
         manifest = json.loads(json.dumps(EXAMPLE))
