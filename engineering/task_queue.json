@@ -222,9 +222,12 @@
       ],
       "dependencies": [],
       "objective": "Recover pinned 1.7B import/native runtime, cancellation, context/quantisation and latency/RAM evidence; add real host tests.",
-      "status": "queued",
-      "evidence": [],
-      "continuation": "Inspect current main, recover existing equivalent branches/PRs and verify actual remaining scope before claiming."
+      "status": "active",
+      "evidence": [
+        "engineering/batch/C-native-runtime commit 1d8ead3be43e03146bf86abfc8ef47e7904c6dfd: diagnostic identity for pinned Qwen3 1.7B (ACIE-001, L-004); 82 focused Android host tests and 1,159 CPU-research Python regressions passed.",
+        "PR #646 owns KleidiAI source acquisition recovery. Exact-head APK run 46527410276 passed."
+      ],
+      "continuation": "Inspect exact-head CI and validate the combined LITE package. Recover a compatible physical Android device and collect redacted 1.7B import, warm/cold inference, cancellation and airplane-mode evidence. Diagnostic identity and candidate size alone do not establish integrity or successful inference."
     },
     {
       "id": "C-physical-runtime",

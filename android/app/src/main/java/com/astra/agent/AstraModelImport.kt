@@ -58,10 +58,11 @@ internal object AstraModelImport {
     // discontinued 0.6B model. The only installed conversation model is 1.7B.
     fun modelFile(context: Context): File = advancedFile(context)
 
+    internal fun modelDirectory(context: Context): File =
+        File(context.noBackupFilesDir, "offline-models")
+
     fun advancedFile(context: Context): File =
-        AstraModelStorage.activeModel(
-            File(context.noBackupFilesDir, "offline-models"), ADVANCED_NAME
-        )
+        AstraModelStorage.activeModel(modelDirectory(context), ADVANCED_NAME)
 
     fun advancedInstalled(context: Context): Boolean =
         advancedFile(context).let {
