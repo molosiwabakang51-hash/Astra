@@ -119,8 +119,8 @@ def score(data: dict[str, Any]) -> dict[str, Any]:
         "missing_or_unscored": missing,
         "failed_responses": failures,
         "independent_review_metadata_present": (
-            review["human_raters"] >= 2 and review["blind"] and review["adjudicated"
-            ]
+            review["human_raters"] >= 2 and review["blind"] and review["adjudicated"]
+        )
         ),
         "independent_rating": None,
         "promotion_decision": "not_decided",
