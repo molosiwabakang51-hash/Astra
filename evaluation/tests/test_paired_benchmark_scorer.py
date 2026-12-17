@@ -133,7 +133,7 @@ class PairedScorerTests(unittest.TestCase):
         self.assertEqual({"baseline_only": 1, "candidate_only": 2},
                          result["unpaired_scored_cases"])
         self.assertEqual(2, result["paired_scored_count"])
-        self.assertEqual(2, result["union_case_count"])
+        self.assertEqual(5, result["union_case_count"])
 
     def test_report_hash_stable(self):
         result = scorer.score(fixture())
