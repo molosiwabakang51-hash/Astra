@@ -60,6 +60,10 @@ class TimingAnalysisTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "ASCII"):
             self.parse_text(HEADER + "²,warm,10,20,1,0\n")
 
+    def test_reject_non_ascii_timing_values(self):
+        with self.assertRaisesRegex(ValueError, "nonnegative integer"):
+            self.parse_text(HEADER + "1,warm,١,20,1,0\n")
+
 
 if __name__ == "__main__":
     unittest.main()
