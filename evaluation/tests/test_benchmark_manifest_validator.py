@@ -118,6 +118,11 @@ class ManifestValidatorTests(unittest.TestCase):
         self.assertTrue(any("leading or trailing whitespace" in e
                             for e in validator.validate(manifest)))
 
+    def test_non_string_track_rejected(self):
+        manifest = json.loads(json.dumps(EXAMPLE))
+        manifest["track"] = []
+        self.assertTrue(any("track must be one of" in e for e in validator.validate(manifest)))
+
 
 if __name__ == "__main__":
     unittest.main()
