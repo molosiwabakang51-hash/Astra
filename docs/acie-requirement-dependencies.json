@@ -1,0 +1,1105 @@
+{
+  "version": 1,
+  "scope": "Provisional engineering sequencing graph; never replaces the canonical requirements, checkmarks, independent protocol or formal acceptance criteria.",
+  "external_dependencies": {
+    "physical_android": "Actual physical offline Android handset and reviewer-controlled execution",
+    "independent_custodian": "Independent reviewer with private committed forms, rubrics and attestation"
+  },
+  "nodes": [
+    {
+      "id": "ACIE-001",
+      "title": "Exclusive Qwen3 1.7B model architecture",
+      "prerequisites": [],
+      "external": []
+    },
+    {
+      "id": "ACIE-002",
+      "title": "Model integrity verification",
+      "prerequisites": [
+        "ACIE-001"
+      ],
+      "external": []
+    },
+    {
+      "id": "ACIE-003",
+      "title": "Native inference error recovery",
+      "prerequisites": [
+        "ACIE-001",
+        "ACIE-002"
+      ],
+      "external": []
+    },
+    {
+      "id": "ACIE-004",
+      "title": "Cooperative generation cancellation",
+      "prerequisites": [
+        "ACIE-003"
+      ],
+      "external": []
+    },
+    {
+      "id": "ACIE-005",
+      "title": "Qwen3-specific sampling optimisation",
+      "prerequisites": [
+        "ACIE-001"
+      ],
+      "external": []
+    },
+    {
+      "id": "ACIE-006",
+      "title": "Incomplete-response detection",
+      "prerequisites": [
+        "ACIE-003"
+      ],
+      "external": []
+    },
+    {
+      "id": "ACIE-007",
+      "title": "Native context protection",
+      "prerequisites": [
+        "ACIE-003"
+      ],
+      "external": []
+    },
+    {
+      "id": "ACIE-008",
+      "title": "Optimise CPU inference throughput",
+      "prerequisites": [
+        "ACIE-005",
+        "ACIE-007"
+      ],
+      "external": []
+    },
+    {
+      "id": "ACIE-009",
+      "title": "Optimise memory consumption",
+      "prerequisites": [
+        "ACIE-002",
+        "ACIE-007"
+      ],
+      "external": []
+    },
+    {
+      "id": "ACIE-010",
+      "title": "Optimise reasoning-token allocation",
+      "prerequisites": [
+        "ACIE-006",
+        "ACIE-007"
+      ],
+      "external": []
+    },
+    {
+      "id": "ACIE-011",
+      "title": "Evaluate quantisation trade-offs",
+      "prerequisites": [
+        "ACIE-001",
+        "ACIE-002",
+        "ACIE-108"
+      ],
+      "external": []
+    },
+    {
+      "id": "ACIE-012",
+      "title": "Verify sustained physical-device inference",
+      "prerequisites": [
+        "ACIE-003",
+        "ACIE-004",
+        "ACIE-006",
+        "ACIE-007",
+        "ACIE-008",
+        "ACIE-009",
+        "ACIE-116"
+      ],
+      "external": [
+        "physical_android"
+      ]
+    },
+    {
+      "id": "ACIE-013",
+      "title": "Unrestricted natural-language model pathway",
+      "prerequisites": [
+        "ACIE-001",
+        "ACIE-007"
+      ],
+      "external": []
+    },
+    {
+      "id": "ACIE-014",
+      "title": "Model-only conversation isolation",
+      "prerequisites": [
+        "ACIE-013"
+      ],
+      "external": []
+    },
+    {
+      "id": "ACIE-015",
+      "title": "Complete concept-aware retrieval integration",
+      "prerequisites": [
+        "ACIE-013",
+        "ACIE-041",
+        "ACIE-044"
+      ],
+      "external": []
+    },
+    {
+      "id": "ACIE-016",
+      "title": "Model-led intent interpretation",
+      "prerequisites": [
+        "ACIE-013",
+        "ACIE-014"
+      ],
+      "external": []
+    },
+    {
+      "id": "ACIE-017",
+      "title": "Contextual entity recognition",
+      "prerequisites": [
+        "ACIE-016"
+      ],
+      "external": []
+    },
+    {
+      "id": "ACIE-018",
+      "title": "Semantic similarity retrieval",
+      "prerequisites": [
+        "ACIE-015",
+        "ACIE-017"
+      ],
+      "external": []
+    },
+    {
+      "id": "ACIE-019",
+      "title": "Implicit meaning recognition",
+      "prerequisites": [
+        "ACIE-016",
+        "ACIE-017"
+      ],
+      "external": []
+    },
+    {
+      "id": "ACIE-020",
+      "title": "Ambiguity resolution",
+      "prerequisites": [
+        "ACIE-016",
+        "ACIE-019"
+      ],
+      "external": []
+    },
+    {
+      "id": "ACIE-021",
+      "title": "Complex instruction comprehension",
+      "prerequisites": [
+        "ACIE-016",
+        "ACIE-020"
+      ],
+      "external": []
+    },
+    {
+      "id": "ACIE-022",
+      "title": "Multilingual semantic comprehension",
+      "prerequisites": [
+        "ACIE-013",
+        "ACIE-016"
+      ],
+      "external": []
+    },
+    {
+      "id": "ACIE-023",
+      "title": "Distinguish instructions from quoted information",
+      "prerequisites": [
+        "ACIE-016",
+        "ACIE-044"
+      ],
+      "external": []
+    },
+    {
+      "id": "ACIE-024",
+      "title": "Verify comprehension across unfamiliar domains",
+      "prerequisites": [
+        "ACIE-019",
+        "ACIE-020",
+        "ACIE-021",
+        "ACIE-022",
+        "ACIE-023",
+        "ACIE-105"
+      ],
+      "external": []
+    },
+    {
+      "id": "ACIE-025",
+      "title": "Domain-general reasoning instructions",
+      "prerequisites": [
+        "ACIE-013"
+      ],
+      "external": []
+    },
+    {
+      "id": "ACIE-026",
+      "title": "Opt-in adaptive reasoning",
+      "prerequisites": [
+        "ACIE-025"
+      ],
+      "external": []
+    },
+    {
+      "id": "ACIE-027",
+      "title": "Structured multiline reasoning",
+      "prerequisites": [
+        "ACIE-025"
+      ],
+      "external": []
+    },
+    {
+      "id": "ACIE-028",
+      "title": "Dynamic difficulty assessment",
+      "prerequisites": [
+        "ACIE-016",
+        "ACIE-026"
+      ],
+      "external": []
+    },
+    {
+      "id": "ACIE-029",
+      "title": "Adaptive reasoning-budget allocation",
+      "prerequisites": [
+        "ACIE-028",
+        "ACIE-010"
+      ],
+      "external": []
+    },
+    {
+      "id": "ACIE-030",
+      "title": "Complex problem decomposition",
+      "prerequisites": [
+        "ACIE-027",
+        "ACIE-029"
+      ],
+      "external": []
+    },
+    {
+      "id": "ACIE-031",
+      "title": "Deductive reasoning optimisation",
+      "prerequisites": [
+        "ACIE-025",
+        "ACIE-027"
+      ],
+      "external": []
+    },
+    {
+      "id": "ACIE-032",
+      "title": "Inductive reasoning optimisation",
+      "prerequisites": [
+        "ACIE-025",
+        "ACIE-027"
+      ],
+      "external": []
+    },
+    {
+      "id": "ACIE-033",
+      "title": "Abductive reasoning optimisation",
+      "prerequisites": [
+        "ACIE-025",
+        "ACIE-027"
+      ],
+      "external": []
+    },
+    {
+      "id": "ACIE-034",
+      "title": "Abstract and relational reasoning",
+      "prerequisites": [
+        "ACIE-031",
+        "ACIE-032"
+      ],
+      "external": []
+    },
+    {
+      "id": "ACIE-035",
+      "title": "Counterfactual reasoning",
+      "prerequisites": [
+        "ACIE-034"
+      ],
+      "external": []
+    },
+    {
+      "id": "ACIE-036",
+      "title": "Causal reasoning",
+      "prerequisites": [
+        "ACIE-034",
+        "ACIE-035"
+      ],
+      "external": []
+    },
+    {
+      "id": "ACIE-037",
+      "title": "Strategic planning and decision-making",
+      "prerequisites": [
+        "ACIE-030",
+        "ACIE-038"
+      ],
+      "external": []
+    },
+    {
+      "id": "ACIE-038",
+      "title": "Multi-constraint optimisation",
+      "prerequisites": [
+        "ACIE-027",
+        "ACIE-054"
+      ],
+      "external": []
+    },
+    {
+      "id": "ACIE-039",
+      "title": "Alternative hypothesis evaluation",
+      "prerequisites": [
+        "ACIE-031",
+        "ACIE-032",
+        "ACIE-033"
+      ],
+      "external": []
+    },
+    {
+      "id": "ACIE-040",
+      "title": "Unfamiliar problem-solving validation",
+      "prerequisites": [
+        "ACIE-030",
+        "ACIE-034",
+        "ACIE-037",
+        "ACIE-039",
+        "ACIE-105"
+      ],
+      "external": []
+    },
+    {
+      "id": "ACIE-041",
+      "title": "Persistent conversation recovery",
+      "prerequisites": [
+        "ACIE-003"
+      ],
+      "external": []
+    },
+    {
+      "id": "ACIE-042",
+      "title": "Topic-relevant historical context retrieval",
+      "prerequisites": [
+        "ACIE-041",
+        "ACIE-015"
+      ],
+      "external": []
+    },
+    {
+      "id": "ACIE-043",
+      "title": "Correction-chain recovery",
+      "prerequisites": [
+        "ACIE-041",
+        "ACIE-044"
+      ],
+      "external": []
+    },
+    {
+      "id": "ACIE-044",
+      "title": "Source-role differentiation",
+      "prerequisites": [
+        "ACIE-041"
+      ],
+      "external": []
+    },
+    {
+      "id": "ACIE-045",
+      "title": "Semantic long-term memory",
+      "prerequisites": [
+        "ACIE-018",
+        "ACIE-042",
+        "ACIE-044"
+      ],
+      "external": []
+    },
+    {
+      "id": "ACIE-046",
+      "title": "Contextual entity relationships",
+      "prerequisites": [
+        "ACIE-017",
+        "ACIE-045"
+      ],
+      "external": []
+    },
+    {
+      "id": "ACIE-047",
+      "title": "Temporal understanding",
+      "prerequisites": [
+        "ACIE-046"
+      ],
+      "external": []
+    },
+    {
+      "id": "ACIE-048",
+      "title": "Contradictory memory resolution",
+      "prerequisites": [
+        "ACIE-043",
+        "ACIE-046",
+        "ACIE-047"
+      ],
+      "external": []
+    },
+    {
+      "id": "ACIE-049",
+      "title": "Relevant cross-conversation synthesis",
+      "prerequisites": [
+        "ACIE-045",
+        "ACIE-048"
+      ],
+      "external": []
+    },
+    {
+      "id": "ACIE-050",
+      "title": "Intelligent memory prioritisation",
+      "prerequisites": [
+        "ACIE-045",
+        "ACIE-048"
+      ],
+      "external": []
+    },
+    {
+      "id": "ACIE-051",
+      "title": "Dynamic context compression",
+      "prerequisites": [
+        "ACIE-007",
+        "ACIE-050"
+      ],
+      "external": []
+    },
+    {
+      "id": "ACIE-052",
+      "title": "Long-horizon conversational consistency",
+      "prerequisites": [
+        "ACIE-048",
+        "ACIE-049",
+        "ACIE-051"
+      ],
+      "external": []
+    },
+    {
+      "id": "ACIE-053",
+      "title": "Merge initial ACIE verification engine",
+      "prerequisites": [
+        "ACIE-013"
+      ],
+      "external": []
+    },
+    {
+      "id": "ACIE-054",
+      "title": "Independent arithmetic verification integration",
+      "prerequisites": [
+        "ACIE-053"
+      ],
+      "external": []
+    },
+    {
+      "id": "ACIE-055",
+      "title": "Isolated model-led answer review validation",
+      "prerequisites": [
+        "ACIE-053",
+        "ACIE-014"
+      ],
+      "external": []
+    },
+    {
+      "id": "ACIE-056",
+      "title": "Automatic detection of reasoning inconsistencies",
+      "prerequisites": [
+        "ACIE-053",
+        "ACIE-031"
+      ],
+      "external": []
+    },
+    {
+      "id": "ACIE-057",
+      "title": "Mathematical verification",
+      "prerequisites": [
+        "ACIE-054",
+        "ACIE-038"
+      ],
+      "external": []
+    },
+    {
+      "id": "ACIE-058",
+      "title": "Logical conclusion verification",
+      "prerequisites": [
+        "ACIE-053",
+        "ACIE-031"
+      ],
+      "external": []
+    },
+    {
+      "id": "ACIE-059",
+      "title": "Source attribution verification",
+      "prerequisites": [
+        "ACIE-044",
+        "ACIE-067"
+      ],
+      "external": []
+    },
+    {
+      "id": "ACIE-060",
+      "title": "Contradiction detection",
+      "prerequisites": [
+        "ACIE-056",
+        "ACIE-048"
+      ],
+      "external": []
+    },
+    {
+      "id": "ACIE-061",
+      "title": "False-premise identification",
+      "prerequisites": [
+        "ACIE-023",
+        "ACIE-060"
+      ],
+      "external": []
+    },
+    {
+      "id": "ACIE-062",
+      "title": "Calibrated uncertainty assessment",
+      "prerequisites": [
+        "ACIE-055",
+        "ACIE-105"
+      ],
+      "external": []
+    },
+    {
+      "id": "ACIE-063",
+      "title": "Conditional answer regeneration",
+      "prerequisites": [
+        "ACIE-029",
+        "ACIE-055",
+        "ACIE-056"
+      ],
+      "external": []
+    },
+    {
+      "id": "ACIE-064",
+      "title": "Independent feedback integration",
+      "prerequisites": [
+        "ACIE-059",
+        "ACIE-060"
+      ],
+      "external": []
+    },
+    {
+      "id": "ACIE-065",
+      "title": "Verify that correction improves original answers",
+      "prerequisites": [
+        "ACIE-055",
+        "ACIE-057",
+        "ACIE-058",
+        "ACIE-063",
+        "ACIE-105"
+      ],
+      "external": []
+    },
+    {
+      "id": "ACIE-066",
+      "title": "Explicit local knowledge retrieval",
+      "prerequisites": [
+        "ACIE-015"
+      ],
+      "external": []
+    },
+    {
+      "id": "ACIE-067",
+      "title": "Source provenance preservation",
+      "prerequisites": [
+        "ACIE-066",
+        "ACIE-044"
+      ],
+      "external": []
+    },
+    {
+      "id": "ACIE-068",
+      "title": "Hybrid lexical-semantic retrieval",
+      "prerequisites": [
+        "ACIE-018",
+        "ACIE-066",
+        "ACIE-067"
+      ],
+      "external": []
+    },
+    {
+      "id": "ACIE-069",
+      "title": "Multi-document reasoning",
+      "prerequisites": [
+        "ACIE-068",
+        "ACIE-059"
+      ],
+      "external": []
+    },
+    {
+      "id": "ACIE-070",
+      "title": "Cross-disciplinary knowledge synthesis",
+      "prerequisites": [
+        "ACIE-069"
+      ],
+      "external": []
+    },
+    {
+      "id": "ACIE-071",
+      "title": "Conflicting-source evaluation",
+      "prerequisites": [
+        "ACIE-060",
+        "ACIE-069"
+      ],
+      "external": []
+    },
+    {
+      "id": "ACIE-072",
+      "title": "Evidence quality assessment",
+      "prerequisites": [
+        "ACIE-067",
+        "ACIE-071"
+      ],
+      "external": []
+    },
+    {
+      "id": "ACIE-073",
+      "title": "Knowledge relationship mapping",
+      "prerequisites": [
+        "ACIE-017",
+        "ACIE-068"
+      ],
+      "external": []
+    },
+    {
+      "id": "ACIE-074",
+      "title": "Distinguish established facts from hypotheses",
+      "prerequisites": [
+        "ACIE-067",
+        "ACIE-072"
+      ],
+      "external": []
+    },
+    {
+      "id": "ACIE-075",
+      "title": "Reduce unsupported factual claims",
+      "prerequisites": [
+        "ACIE-059",
+        "ACIE-074"
+      ],
+      "external": []
+    },
+    {
+      "id": "ACIE-076",
+      "title": "Evaluate unfamiliar knowledge-synthesis tasks",
+      "prerequisites": [
+        "ACIE-070",
+        "ACIE-075",
+        "ACIE-105"
+      ],
+      "external": []
+    },
+    {
+      "id": "ACIE-077",
+      "title": "Deterministic calculation tools",
+      "prerequisites": [
+        "ACIE-054"
+      ],
+      "external": []
+    },
+    {
+      "id": "ACIE-078",
+      "title": "Natural-language tool selection",
+      "prerequisites": [
+        "ACIE-016",
+        "ACIE-077"
+      ],
+      "external": []
+    },
+    {
+      "id": "ACIE-079",
+      "title": "Model-generated structured tool requests",
+      "prerequisites": [
+        "ACIE-078"
+      ],
+      "external": []
+    },
+    {
+      "id": "ACIE-080",
+      "title": "Tool argument validation",
+      "prerequisites": [
+        "ACIE-079"
+      ],
+      "external": []
+    },
+    {
+      "id": "ACIE-081",
+      "title": "Multi-step tool orchestration",
+      "prerequisites": [
+        "ACIE-080",
+        "ACIE-029",
+        "ACIE-037"
+      ],
+      "external": []
+    },
+    {
+      "id": "ACIE-082",
+      "title": "Integration of tool results into reasoning",
+      "prerequisites": [
+        "ACIE-080",
+        "ACIE-013"
+      ],
+      "external": []
+    },
+    {
+      "id": "ACIE-083",
+      "title": "Independent verification of tool-assisted conclusions",
+      "prerequisites": [
+        "ACIE-057",
+        "ACIE-058",
+        "ACIE-082"
+      ],
+      "external": []
+    },
+    {
+      "id": "ACIE-084",
+      "title": "Separate assisted and unassisted intelligence scores",
+      "prerequisites": [
+        "ACIE-083",
+        "ACIE-106"
+      ],
+      "external": []
+    },
+    {
+      "id": "ACIE-085",
+      "title": "Structured learning from validated corrections",
+      "prerequisites": [
+        "ACIE-043",
+        "ACIE-064"
+      ],
+      "external": []
+    },
+    {
+      "id": "ACIE-086",
+      "title": "Persistent error-pattern analysis",
+      "prerequisites": [
+        "ACIE-085"
+      ],
+      "external": []
+    },
+    {
+      "id": "ACIE-087",
+      "title": "Feedback quality assessment",
+      "prerequisites": [
+        "ACIE-085",
+        "ACIE-059"
+      ],
+      "external": []
+    },
+    {
+      "id": "ACIE-088",
+      "title": "Adaptive reasoning strategy selection",
+      "prerequisites": [
+        "ACIE-028",
+        "ACIE-086",
+        "ACIE-087"
+      ],
+      "external": []
+    },
+    {
+      "id": "ACIE-089",
+      "title": "Knowledge consolidation",
+      "prerequisites": [
+        "ACIE-045",
+        "ACIE-071",
+        "ACIE-087"
+      ],
+      "external": []
+    },
+    {
+      "id": "ACIE-090",
+      "title": "Prevent reinforcement of incorrect information",
+      "prerequisites": [
+        "ACIE-087",
+        "ACIE-089"
+      ],
+      "external": []
+    },
+    {
+      "id": "ACIE-091",
+      "title": "Investigate zero-cost LoRA adaptation feasibility",
+      "prerequisites": [
+        "ACIE-001"
+      ],
+      "external": []
+    },
+    {
+      "id": "ACIE-092",
+      "title": "Investigate knowledge distillation feasibility",
+      "prerequisites": [
+        "ACIE-091",
+        "ACIE-105"
+      ],
+      "external": []
+    },
+    {
+      "id": "ACIE-093",
+      "title": "Evaluate neural adaptation where feasible",
+      "prerequisites": [
+        "ACIE-091",
+        "ACIE-107"
+      ],
+      "external": []
+    },
+    {
+      "id": "ACIE-094",
+      "title": "Test for catastrophic forgetting if weights change",
+      "prerequisites": [
+        "ACIE-093",
+        "ACIE-105"
+      ],
+      "external": []
+    },
+    {
+      "id": "ACIE-095",
+      "title": "Measure generalisation improvements",
+      "prerequisites": [
+        "ACIE-094",
+        "ACIE-108"
+      ],
+      "external": []
+    },
+    {
+      "id": "ACIE-096",
+      "title": "Native multi-turn conversation pathway",
+      "prerequisites": [
+        "ACIE-013",
+        "ACIE-041"
+      ],
+      "external": []
+    },
+    {
+      "id": "ACIE-097",
+      "title": "Natural follow-up interpretation across topics",
+      "prerequisites": [
+        "ACIE-016",
+        "ACIE-042",
+        "ACIE-096"
+      ],
+      "external": []
+    },
+    {
+      "id": "ACIE-098",
+      "title": "Consistent handling of corrected assumptions",
+      "prerequisites": [
+        "ACIE-043",
+        "ACIE-048",
+        "ACIE-097"
+      ],
+      "external": []
+    },
+    {
+      "id": "ACIE-099",
+      "title": "Context-sensitive response depth",
+      "prerequisites": [
+        "ACIE-028",
+        "ACIE-097"
+      ],
+      "external": []
+    },
+    {
+      "id": "ACIE-100",
+      "title": "Natural explanatory ability",
+      "prerequisites": [
+        "ACIE-021",
+        "ACIE-097"
+      ],
+      "external": []
+    },
+    {
+      "id": "ACIE-101",
+      "title": "Creative problem-solving",
+      "prerequisites": [
+        "ACIE-039",
+        "ACIE-100"
+      ],
+      "external": []
+    },
+    {
+      "id": "ACIE-102",
+      "title": "Instruction and format adherence",
+      "prerequisites": [
+        "ACIE-021",
+        "ACIE-023",
+        "ACIE-097"
+      ],
+      "external": []
+    },
+    {
+      "id": "ACIE-103",
+      "title": "Intellectual adaptability",
+      "prerequisites": [
+        "ACIE-088",
+        "ACIE-097"
+      ],
+      "external": []
+    },
+    {
+      "id": "ACIE-104",
+      "title": "Extended conversation stress testing",
+      "prerequisites": [
+        "ACIE-052",
+        "ACIE-096",
+        "ACIE-102",
+        "ACIE-105"
+      ],
+      "external": []
+    },
+    {
+      "id": "ACIE-105",
+      "title": "Establish supplemental held-out evaluation protocol",
+      "prerequisites": [],
+      "external": []
+    },
+    {
+      "id": "ACIE-106",
+      "title": "Separate model-only and assisted evaluation routes",
+      "prerequisites": [
+        "ACIE-014",
+        "ACIE-105"
+      ],
+      "external": []
+    },
+    {
+      "id": "ACIE-107",
+      "title": "Implement actual-model CPU comparison workflow",
+      "prerequisites": [
+        "ACIE-001",
+        "ACIE-002",
+        "ACIE-106"
+      ],
+      "external": []
+    },
+    {
+      "id": "ACIE-108",
+      "title": "Complete actual-model baseline measurement",
+      "prerequisites": [
+        "ACIE-107"
+      ],
+      "external": []
+    },
+    {
+      "id": "ACIE-109",
+      "title": "Freeze 200-case independent assessment protocol",
+      "prerequisites": [
+        "ACIE-105",
+        "ACIE-106"
+      ],
+      "external": [
+        "independent_custodian"
+      ]
+    },
+    {
+      "id": "ACIE-110",
+      "title": "Measure standard versus adaptive reasoning",
+      "prerequisites": [
+        "ACIE-026",
+        "ACIE-108"
+      ],
+      "external": []
+    },
+    {
+      "id": "ACIE-111",
+      "title": "Measure accuracy and completeness",
+      "prerequisites": [
+        "ACIE-108"
+      ],
+      "external": []
+    },
+    {
+      "id": "ACIE-112",
+      "title": "Measure hallucination frequency",
+      "prerequisites": [
+        "ACIE-075",
+        "ACIE-111"
+      ],
+      "external": []
+    },
+    {
+      "id": "ACIE-113",
+      "title": "Measure semantic comprehension",
+      "prerequisites": [
+        "ACIE-024",
+        "ACIE-111"
+      ],
+      "external": []
+    },
+    {
+      "id": "ACIE-114",
+      "title": "Measure reasoning consistency",
+      "prerequisites": [
+        "ACIE-040",
+        "ACIE-111"
+      ],
+      "external": []
+    },
+    {
+      "id": "ACIE-115",
+      "title": "Measure verification effectiveness",
+      "prerequisites": [
+        "ACIE-065",
+        "ACIE-083",
+        "ACIE-111"
+      ],
+      "external": []
+    },
+    {
+      "id": "ACIE-116",
+      "title": "Measure latency and peak memory",
+      "prerequisites": [
+        "ACIE-107"
+      ],
+      "external": []
+    },
+    {
+      "id": "ACIE-117",
+      "title": "Evaluate regressions after major improvements",
+      "prerequisites": [
+        "ACIE-094",
+        "ACIE-095",
+        "ACIE-110",
+        "ACIE-111",
+        "ACIE-112",
+        "ACIE-113",
+        "ACIE-114",
+        "ACIE-115",
+        "ACIE-116"
+      ],
+      "external": []
+    },
+    {
+      "id": "ACIE-118",
+      "title": "Complete independent physical-device assessment",
+      "prerequisites": [
+        "ACIE-012",
+        "ACIE-104",
+        "ACIE-109",
+        "ACIE-116",
+        "ACIE-117"
+      ],
+      "external": [
+        "physical_android",
+        "independent_custodian"
+      ]
+    },
+    {
+      "id": "ACIE-119",
+      "title": "Demonstrate repeatable intelligence score of at least 90/100",
+      "prerequisites": [
+        "ACIE-109",
+        "ACIE-117",
+        "ACIE-118"
+      ],
+      "external": [
+        "physical_android",
+        "independent_custodian"
+      ]
+    }
+  ]
+}
