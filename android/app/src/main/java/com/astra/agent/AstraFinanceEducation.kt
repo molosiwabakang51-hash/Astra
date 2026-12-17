@@ -44,6 +44,11 @@ internal object AstraFinanceEducation {
         RegexOption.IGNORE_CASE
     )
 
+    private val workedProblem = Regex(
+        """(?:\b(?:bwp|p|zar|r|usd|gbp|eur)|[$£€])\s*\d.*\d\s*(?:%|percent\b)|""" +
+            """\d\s*(?:%|percent\b).*(?:\b(?:bwp|p|zar|r|usd|gbp|eur)|[$£€])\s*\d"""
+    )
+
     fun respond(raw: String): String? {
         val query = raw.trim().replace(Regex("""\s+"""), " ")
             .lowercase(Locale.ROOT)
@@ -72,6 +77,9 @@ internal object AstraFinanceEducation {
             (mentions(query, "shiller", "stiller") &&
                 mentions(query, "irrational exuberance"))) return shillerExuberance
         if (!explanatoryBeginning.containsMatchIn(query)) return null
+        // A question carrying its own money amount and rate asks for that
+        // calculation; a glossary definition would not answer it.
+        if (workedProblem.containsMatchIn(query)) return null
         // Explicitly customized or multi-part requests belong to the real
         // conversational model, not the introductory offline glossary.
         if (asksForCustomizedExplanation.containsMatchIn(query)) return null

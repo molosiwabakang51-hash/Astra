@@ -76,6 +76,26 @@ internal object AstraNaturalFinance {
         """(?:-?\d+(?:\.\d+)?\s*%\s*(?:per\s+month|monthly|per\s+week|weekly|per\s+day|daily))""",
         RegexOption.IGNORE_CASE
     )
+    // The formulas below model one lump sum, compound growth and a period in
+    // years. Wording that asks for anything else must fall through to the
+    // ordinary assistant: a confident number for a different question is
+    // worse than no calculator answer.
+    private val unsupportedModel = listOf(
+        // Simple (non-compounding) interest.
+        """\bsimple\s+(?:annual\s+)?interest\b|\b(?:not|without)\s+compound""",
+        // Losses written as a positive percentage.
+        """\b(?:los[et]|loses|losing|loss|losses|falls?|fell|falling|declin\w*|drops?|dropped|dropping|""" +
+            """decreas\w*|depreciat\w*|shrinks?|shrinking)\b""",
+        // Durations in, or in addition to, units smaller than a year.
+        """\b(?:\d+(?:\.\d+)?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|""" +
+            """eighteen|a few|half a)[\s-]*(?:months?|weeks?|days?|quarters?)\b""",
+        """\byears?\s+and\s+a\s+(?:half|quarter)\b|\bhalf\s+a\s+year\b""",
+        // Repeated contributions: "P100 per month", "invest monthly".
+        """\d\s*(?:per|each|every|a)\s+(?:month|week|day|year|quarter)\b""",
+        """\d\s+(?:monthly|weekly|daily|yearly|annually)\b(?!\s+compound)""",
+        """\b(?:save|invest|deposit|add|contribute)\s+(?:monthly|weekly|daily|yearly|annually)\b""",
+        """\b(?:each|every)\s+(?:month|week|day|year)\s+(?:i|we)\b"""
+    ).map { Regex(it, RegexOption.IGNORE_CASE) }
     private val currencyNames = mapOf(
         "BWP" to "P", "P" to "P", "ZAR" to "R", "R" to "R",
         "USD" to "$", "$" to "$", "GBP" to "£", "£" to "£",
@@ -99,6 +119,8 @@ internal object AstraNaturalFinance {
         if (monthlyCashflow.containsMatchIn(clean) || monthlyRate.containsMatchIn(clean)) {
             return null
         }
+
+        if (unsupportedModel.any { it.containsMatchIn(clean) }) return null
 
         val rates = annualPercentPattern.findAll(clean).toList()
         if (rates.size != 1) return null
