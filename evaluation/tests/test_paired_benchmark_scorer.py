@@ -143,10 +143,10 @@ class PairedScorerTests(unittest.TestCase):
                 capture_output=True, text=True, check=False,
             )
         self.assertEqual(0, result.returncode, result.stderr)
-        report_text = result.stdout.split("\\nScope:", 1)[0]
+        report_text = result.stdout.split("\nScope:", 1)[0]
         report = json.loads(report_text)
         self.assertEqual("not_decided", report["promotion_decision"])
-        self.assertIn("\\nScope:", result.stdout)
+        self.assertIn("\nScope:", result.stdout)
 
     def test_cli_validation_errors_are_separate_lines(self):
         data = fixture()
@@ -159,8 +159,8 @@ class PairedScorerTests(unittest.TestCase):
                 capture_output=True, text=True, check=False,
             )
         self.assertEqual(1, result.returncode)
-        self.assertIn("ERROR: schema_version must equal integer 1\\n", result.stdout)
-        self.assertNotIn("\\\\n", result.stdout)
+        self.assertIn("ERROR: schema_version must equal integer 1\n", result.stdout)
+        self.assertNotIn("\\n", result.stdout)
 
 
 if __name__ == "__main__":
