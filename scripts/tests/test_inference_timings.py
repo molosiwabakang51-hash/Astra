@@ -50,6 +50,16 @@ class TimingAnalysisTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.parse_text(HEADER)
 
+    def test_reject_duplicate_run_ids(self):
+        with self.assertRaisesRegex(ValueError, "unique"):
+            self.parse_text(
+                HEADER + "1,warm,10,20,1,0\\n1,cold,30,40,1,0\\n"
+            )
+
+    def test_reject_non_ascii_numeric_run_ids(self):
+        with self.assertRaisesRegex(ValueError, "ASCII"):
+            self.parse_text(HEADER + "²,warm,10,20,1,0\\n")
+
 
 if __name__ == "__main__":
     unittest.main()
