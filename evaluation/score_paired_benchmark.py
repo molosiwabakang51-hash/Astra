@@ -51,7 +51,8 @@ def validate(data: Any) -> list[str]:
     if not isinstance(data, dict):
         return ["root must be an object"]
     errors = []
-    if isinstance(data.get("schema_version"), bool) or data.get("schema_version") != 1:
+    schema_version = data.get("schema_version")
+    if isinstance(schema_version, bool) or not isinstance(schema_version, int) or schema_version != 1:
         errors.append("schema_version must equal integer 1")
     digest = data.get("dataset_sha256")
     if not isinstance(digest, str) or len(digest) != 64 or any(c not in "0123456789abcdef" for c in digest.lower()):
