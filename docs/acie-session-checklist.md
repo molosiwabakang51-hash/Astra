@@ -942,3 +942,9 @@ All ten categories reviewed; 119 ACIE rows directly recounted, 29 checked and 90
 - Local Python `unittest` discovery passed 1,173 tests with 61 skips. This result is independent of the GitHub Actions model/Android runs and does not establish intelligence performance or physical-device stability.
 - The repository checkout has no Gradle wrapper or `adb` binary. It could not execute a local Android Gradle build or handset validation. GitHub CI evidence remains external: finance PR #665 Android run 50040616517 passed; current post-merge standard-LITE runs 50067967008 and 50067954259 reported `action_required`, so post-merge Android packaging remains unresolved rather than passed.
 - The P0 native-stall file and issue remain open. Cooperative deadline/cancellation code exists, but there is no non-cooperative JNI blocking evidence, SM-A566B ANR trace or repeated 20-turn/10-stop-retry handset run. The 119 parent rows are unchanged: 29 engineering checks, 90 open; formal tracker #166 remains 0/119 accepted. NO-GO.
+
+## 17 December 2026 — AIMS toggle-squash implementation
+
+- A reusable `AstraToggleSquash` primitive was added for the secure-lock and adaptive-reasoning switches. It preserves the existing Switch semantics and callback behavior, uses a 120 ms press/check response, and disables animation when Android animator duration scale is zero.
+- Focused JVM policy tests cover reduced-motion, disabled, pressed and checked states. Android unit-test and physical-device acceptance remain pending.
+- This UI implementation does not change the 119 ACIE parent requirements or any intelligence score. Neural, P0 handset, independent evaluation and release gates remain unchanged.

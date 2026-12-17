@@ -6495,7 +6495,7 @@ class MainActivity :
                                                 style = MaterialTheme.typography.bodyMedium,
                                                 modifier = Modifier.weight(1f)
                                             )
-                                            Switch(
+                                            AstraToggleSquash(
                                                 checked = secureLockEnabled,
                                                 onCheckedChange = { requested ->
                                                     if (!AstraAppLock.canUnlock(this@MainActivity)) {
@@ -7123,7 +7123,7 @@ class MainActivity :
                                                     style = MaterialTheme.typography.bodySmall
                                                 )
                                             }
-                                            Switch(
+                                            AstraToggleSquash(
                                                 checked = adaptiveReasoningEnabled,
                                                 onCheckedChange = { checked ->
                                                     adaptiveReasoningEnabled = checked
