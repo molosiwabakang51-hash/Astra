@@ -79,9 +79,12 @@
       ],
       "dependencies": [],
       "objective": "Complete cognitive controller, difficulty/budget/decomposition/planning and hypothesis selection with adaptive evaluation.",
-      "status": "queued",
-      "evidence": [],
-      "continuation": "Inspect current main, recover existing equivalent branches/PRs and verify actual remaining scope before claiming."
+      "status": "active",
+      "evidence": [
+        "engineering/batch/B-control-reasoning commit b35f5b27fc3bd9f9db9c54505d6c63394139dabc: quoted material cannot select adaptive reasoning or response depth, override explicit owner cues or supply final-request markers. Three new regression methods passed.",
+        "Published cloud validation: 1,185 Android unit tests and 1,159 CPU-research Python regressions passed. Verified 99,752,862-byte ARM64 LITE debug APK, SHA-256 7bb3cc76a4a506d9578c4b305740f70217251f7390cf8e453b21631479d7e1d5d5, no bundled GGUF."
+      ],
+      "continuation": "Review exact-head CI. Test paired inferences on public current-request versus quotation cases with the verified Qwen3 1.7B model using the same frozen profile; report routing, useful output and cost separately. GGUF CDN access was denied in the cloud environment. Do not change default opt-in, claim handset performance or mark ACIE-028/029/088 accepted from this fix."
     },
     {
       "id": "B-memory",

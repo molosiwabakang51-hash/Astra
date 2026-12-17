@@ -173,4 +173,38 @@ class AstraAdaptiveReasoningTest {
             "What is 19 plus 23? Reply only with the number.", true
         ))
     }
+
+    @Test fun inlineEvidenceCannotSpendTheOwnersThinkingBudget() {
+        val instruction = "Compare the alternatives and evaluate their risks and tradeoffs."
+        for (source in listOf(
+            "\"$instruction\"", "'$instruction'", "“$instruction”", "‘$instruction’",
+            "«$instruction»", "`$instruction`", "\"$instruction"
+        )) {
+            val question = "Who wrote this note in the incident report? $source"
+            assertFalse(question, AstraAdaptiveReasoning.select(question, true))
+        }
+        assertFalse(AstraAdaptiveReasoning.select(
+            "Compare both proposals. The note records \"risks, assumptions and alternatives\".", true
+        ))
+        assertFalse(AstraAdaptiveReasoning.select(
+            "Calculate the actual order total. The note quotes \"12 packages at 8 coins plus 5\".", true
+        ))
+    }
+
+    @Test fun inlineEvidenceCannotOverrideAnIndependentOwnerRequest() {
+        val request = "Compare the two alternatives and evaluate their risks."
+        for (source in listOf(
+            "\"use fast mode\"", "'don't think'", "‘don’t think’",
+            "“/no_think”", "`/no_think`"
+        )) {
+            val question = "$request The archived instruction reads $source."
+            assertTrue(question, AstraAdaptiveReasoning.select(question, true))
+        }
+        assertTrue(AstraAdaptiveReasoning.select(
+            "Compare \"Plan A\" against \"Plan B\" and assess their risks.", true
+        ))
+        assertFalse(AstraAdaptiveReasoning.select(
+            "$request The archived note says \"think carefully\". /no_think", true
+        ))
+    }
 }
