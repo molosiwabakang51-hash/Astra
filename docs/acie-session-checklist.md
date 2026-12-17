@@ -936,6 +936,13 @@ All ten categories reviewed; 119 ACIE rows directly recounted, 29 checked and 90
 - #665 finance scope fix, Android run 50040616517: Android unit tests and debug APK build passed; Python regression suite ran 1,173 tests. LITE artifact measured 96,810,432 bytes, below the 300,000,000-byte cap. This CI packaging is not device validation. Eight focused local source-routing tests passed.
 - No target SM-A566B or `adb` was available; physical import, inference, ANR, latency and multi-turn acceptance remain untested. The 119 parent rows and their acceptance statuses are unchanged (29 engineering checks, 90 open; formal tracker #166 remains 0/119 accepted). No independent 80/90 intelligence rating or neural improvement is claimed. Release remains NO-GO.
 
+## 17 December 2026 — live main reconciliation
+
+- Verified live `main` at `06605d63df980705a75c19ac6c7c3dc4e4937e03`, then integrated PR #665 and PR #666 by squash merge. Live `main` is `2f3f6030e24a8499899f87694dadd80b8c075752` at reconciliation.
+- Local Python `unittest` discovery passed 1,173 tests with 61 skips. This result is independent of the GitHub Actions model/Android runs and does not establish intelligence performance or physical-device stability.
+- The repository checkout has no Gradle wrapper or `adb` binary. It could not execute a local Android Gradle build or handset validation. GitHub CI evidence remains external: finance PR #665 Android run 50040616517 passed; current post-merge standard-LITE runs 50067967008 and 50067954259 reported `action_required`, so post-merge Android packaging remains unresolved rather than passed.
+- The P0 native-stall file and issue remain open. Cooperative deadline/cancellation code exists, but there is no non-cooperative JNI blocking evidence, SM-A566B ANR trace or repeated 20-turn/10-stop-retry handset run. The 119 parent rows are unchanged: 29 engineering checks, 90 open; formal tracker #166 remains 0/119 accepted. NO-GO.
+
 ## 17 December 2026 — privacy-safe JNI latency summaries
 
 - Added a bounded, in-memory window of the last 20 successful native requests. Diagnostics reports nearest-rank P50/P95 for first native output, first visible publication and full request, separately for requests that required model loading versus reused the loaded session. No prompts, generated text, paths or model identifiers are retained; chunk counts are not presented as token rates. “Model load required” does not claim an operating-system cold start.
