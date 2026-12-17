@@ -52,6 +52,16 @@ class PairedScorerTests(unittest.TestCase):
         data["dataset_sha256"] = "invalid"
         self.assertTrue(any("SHA-256" in e for e in scorer.validate(data)))
 
+
+    def test_non_string_status_values_are_rejected_without_crashing(self):
+        for invalid_status in ([], {}, 1, True, None):
+            with self.subTest(status=invalid_status):
+                data = fixture()
+                data["baseline"]["responses"][0]["status"] = invalid_status
+                errors = scorer.validate(data)
+                self.assertTrue(any(".status must be scored, failed, or missing" in e
+                                    for e in errors))
+
     def test_duplicate_case_ids_rejected(self):
         data = fixture()
         data["baseline"]["responses"].append(data["baseline"]["responses"][0])
