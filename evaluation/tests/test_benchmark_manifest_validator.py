@@ -28,7 +28,7 @@ def strict_fixture():
             "split": "held_out" if domain_index < 4 else "development",
             "prompt": f"Evaluate this reasoning problem carefully and state the answer for item {i}.",
             "scoring": {"type": "rubric", "max_points": 4},
-            "answer_key": None,
+            "answer_key": {"criteria": [f"Criterion {i}: independently authored and answerable task-specific requirement."]},
         })
     manifest["dialogues"] = [
         {"dialogue_id": f"D-{i:02}", "turns": [f"Dialogue {i}, turn {j}: continue discussing a reasoning question." for j in range(5)]}
@@ -83,6 +83,18 @@ class ManifestValidatorTests(unittest.TestCase):
         manifest = strict_fixture()
         manifest["dialogues"] = manifest["dialogues"][:23]
         self.assertTrue(any("requires 24 dialogues" in e for e in validator.validate(manifest, strict=True)))
+
+    def test_strict_mode_rejects_missing_rubric_criteria(self):
+        manifest = strict_fixture()
+        manifest["cases"][0]["answer_key"] = None
+        self.assertTrue(any("requires non-empty rubric criteria" in e
+                            for e in validator.validate(manifest, strict=True)))
+
+    def test_strict_mode_rejects_placeholder_answer_key(self):
+        manifest = strict_fixture()
+        manifest["cases"][0]["answer_key"] = {"criteria": ["REPLACE_WITH_REAL_SCORING_KEY"]}
+        self.assertTrue(any("answer_key contains a placeholder marker" in e
+                            for e in validator.validate(manifest, strict=True)))
 
     def test_strict_mode_rejects_domain_concentration(self):
         manifest = strict_fixture()
