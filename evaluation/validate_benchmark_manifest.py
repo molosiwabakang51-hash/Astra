@@ -28,7 +28,7 @@ ALLOWED_DOMAINS = {
     "correction_recovery", "multilingual", "tutoring",
 }
 
-PLACEHOLDER_PATTERN = re.compile(r"\b(?:todo|tbd)\b|\bplaceholder(?:\s+(?:prompt|task|turn|example|text|data|answer|question|dialogue)|\s*:)|\breplace[\s_]+with\b|\blorem\s+ipsum\b", re.IGNORECASE)
+PLACEHOLDER_PATTERN = re.compile(r"\b(?:todo|tbd)\b|\bplaceholder(?:\s+(?:prompt|task|turn|example|text|data|answer|question|dialogue)|\s*:)|\breplace[\s_]+with|\blorem\s+ipsum\b", re.IGNORECASE)
 
 
 def contains_placeholder_marker(text: str) -> bool:
