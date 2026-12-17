@@ -113,7 +113,7 @@ class PairedScorerTests(unittest.TestCase):
         report_text = result.stdout.split("\nScope:", 1)[0]
         report = json.loads(report_text)
         self.assertEqual("not_decided", report["promotion_decision"])
-        self.assertTrue(report_text.endswith("\n") is False)
+        self.assertIn("\nScope:", result.stdout)
 
     def test_cli_validation_errors_are_separate_lines(self):
         data = fixture()
