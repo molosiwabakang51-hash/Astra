@@ -49,16 +49,21 @@ def parse(path):
         if tuple(reader.fieldnames or ()) != FIELDS:
             raise ValueError("Unexpected columns; only content-free timing fields are allowed")
         rows = []
+        seen_run_ids = set()
         for row in reader:
             if None in row or any(v is None for v in row.values()):
                 raise ValueError("Malformed CSV row")
             if row["mode"] not in MODES or row["completed"] not in BOOLS or row["anr"] not in BOOLS:
                 raise ValueError("Invalid mode or flag")
-            if not row["run_id"].isdigit() or len(row["run_id"]) > 6:
-                raise ValueError("run_id must be a short numeric sequence")
+            run_id = row["run_id"]
+            if not run_id.isascii() or not run_id.isdigit() or len(run_id) > 6:
+                raise ValueError("run_id must be a short ASCII numeric sequence")
+            if run_id in seen_run_ids:
+                raise ValueError("run_id values must be unique per measurement")
+            seen_run_ids.add(run_id)
             for key in ("first_output_ms", "total_ms"):
                 value = row[key]
-                if not value.isdigit() or len(value) > 9:
+                if not value.isascii() or not value.isdigit() or len(value) > 9:
                     raise ValueError("Timing must be a nonnegative integer in milliseconds")
                 row[key] = int(value)
             if row["first_output_ms"] > row["total_ms"]:
