@@ -182,6 +182,7 @@ class PairedScorerTests(unittest.TestCase):
         data = fixture()
         data["baseline"]["responses"][0]["status"] = []
         data["baseline"]["responses"][0]["max_score"] = 4
+        data["baseline"]["responses"][0]["score"] = 2
         data["candidate"]["responses"][0]["max_score"] = 5
         data["candidate"]["responses"][0]["score"] = 3
         errors = scorer.validate(data)
