@@ -1,4 +1,4 @@
-"""Prospectively screened Qwen3 rehearsal vs retention-gradient projection.
+"""Prospectively screened Qwen3 rehearsal, projection, and bounded balancing.
 Public developer-authored diagnostics only; no production promotion.
 """
 import argparse,hashlib,json,math,os,time
@@ -18,7 +18,7 @@ from train_qwen_history_lure_contrastive import paired,stable
 
 CAP=192
 LAYERS=(20,21,22,23)
-ARMS=("rehearsal","projection")
+ARMS=("rehearsal","projection","ratio_capped")
 SEED=830126
 RETENTION_SCREEN_SEED=830127
 LR=1e-4
@@ -26,6 +26,8 @@ SCREEN_COSINE=-0.05
 MIN_SCREENED=8
 MIN_EXPOSED=4
 SCREEN_REPRODUCTION_ATOL=5e-5
+MAX_TARGET_ANCHOR_NORM_RATIO=4.0
+MIN_BALANCED_EXPOSURE=4
 RETENTION_SCREEN_REFERENCE_SHA256="33b4b6a6c8c6a6f4bb10df631fad5bda8a1c55e067c745274bb31e4a43714c04"
 RETENTION_SCREEN_REFERENCE=dict(
     matrix_sha256="7dc38da1d580ffecb7c21ce3326e4cd6a409c3cc1f1ab461c148eb5f66f5d7d3",
@@ -139,14 +141,33 @@ def exposure_gate(training, divergence):
                 pass_gate=exposed>=MIN_EXPOSED and distinct and divergence>1e-8)
 
 
-def combine(target,anchor,project):
+def balance_exposure_gate(training, divergence):
+    metrics=training["ratio_capped"]["metrics"]
+    if not math.isfinite(divergence) or divergence<0:
+        raise ValueError("Invalid parameter divergence")
+    exposed=sum(x["balanced"] for x in metrics)
+    distinct=training["ratio_capped"]["final_sha256"]!=training["rehearsal"]["final_sha256"]
+    return dict(exposed=exposed,distinct=distinct,parameter_l2=divergence,
+                pass_gate=exposed>=MIN_BALANCED_EXPOSURE and distinct and divergence>1e-8)
+
+
+def combine(target,anchor,project,max_target_anchor_ratio=None):
     """Remove the target-gradient component opposing the anchor, before averaging.
     This is a local Euclidean gradient operation, not a retention guarantee
-    after AdamW preconditioning or a finite parameter update.
+    after AdamW preconditioning or a finite parameter update. An optional ratio
+    cap scales only the target gradient and is a separate, non-projected policy.
     """
     import torch
     if type(project) is not bool or not target or len(target)!=len(anchor):
         raise ValueError("Gradient contract")
+    if max_target_anchor_ratio is not None and (
+        isinstance(max_target_anchor_ratio,bool)
+        or not isinstance(max_target_anchor_ratio,(int,float))
+        or not math.isfinite(max_target_anchor_ratio)
+        or max_target_anchor_ratio<=0
+        or project
+    ):
+        raise ValueError("Invalid target-to-anchor norm cap")
     if any(x.shape!=y.shape or x.dtype!=y.dtype or not torch.isfinite(x).all() or not torch.isfinite(y).all()
            for x,y in zip(target,anchor,strict=True)):
         raise ValueError("Nonfinite or incompatible gradient")
@@ -155,14 +176,20 @@ def combine(target,anchor,project):
     target_norm=sum(torch.sum(x.double().square()) for x in target)
     conflict=bool(dot<0 and norm>0)
     coefficient=float(dot/norm) if project and conflict else 0.
-    adjusted=[x-coefficient*y for x,y in zip(target,anchor,strict=True)]
+    ratio=math.sqrt(float(target_norm/norm)) if target_norm>0 and norm>0 else None
+    target_scale=1.
+    if max_target_anchor_ratio is not None and ratio is not None and ratio>max_target_anchor_ratio:
+        target_scale=max_target_anchor_ratio/ratio
+    adjusted=[x*target_scale-coefficient*y for x,y in zip(target,anchor,strict=True)]
     after=sum(torch.sum(x.double()*y.double()) for x,y in zip(adjusted,anchor,strict=True))
     result=[(x+y)*.5 for x,y in zip(adjusted,anchor,strict=True)]
     if not all(torch.isfinite(x).all() for x in result):
-        raise RuntimeError("Gradient projection failed")
+        raise RuntimeError("Gradient combination failed")
     return result,dict(dot=float(dot),anchor_norm_sq=float(norm),target_norm_sq=float(target_norm),
         conflict=conflict,projected=project and conflict,coefficient=coefficient,adjusted_dot=float(after),
-        cosine=float(dot/(norm*target_norm).sqrt()) if norm>0 and target_norm>0 else 0.)
+        cosine=float(dot/(norm*target_norm).sqrt()) if norm>0 and target_norm>0 else 0.,
+        target_anchor_norm_ratio=ratio,target_scale=target_scale,
+        scaled_target_norm_sq=float(target_norm*target_scale**2),balanced=target_scale<1.)
 
 def fresh_dialogues():
     """Eight fresh public four-turn families; train only uses two-turn
@@ -247,12 +274,14 @@ def run(out, anchor_curriculum="math"):
         return LoraConfig(task_type="CAUSAL_LM",r=8,lora_alpha=16,lora_dropout=0.,bias="none",
             target_modules=["q_proj"],layers_to_transform=list(LAYERS),layers_pattern="layers")
     model=get_peft_model(base,config(),adapter_name=ARMS[0])
-    model.add_adapter(ARMS[1],config())
+    for name in ARMS[1:]:
+        model.add_adapter(name,config())
     state=lambda n:get_peft_model_state_dict(model,adapter_name=n)
     initial={k:v.detach().clone() for k,v in state(ARMS[0]).items()}
     initial_sha=state_digest(initial)
-    set_peft_model_state_dict(model,initial,adapter_name=ARMS[1])
-    if state_digest(state(ARMS[1]))!=initial_sha:raise RuntimeError("Initialization mismatch")
+    for name in ARMS[1:]:
+        set_peft_model_state_dict(model,initial,adapter_name=name)
+        if state_digest(state(name))!=initial_sha:raise RuntimeError("Initialization mismatch")
     encoded=[data.encode(tok,c)[:3] for c in train]
     rehearsal=(
         [encode_math(tok,e,True) for e in anchors]
@@ -394,9 +423,24 @@ def run(out, anchor_curriculum="math"):
                     else:failed=True
                 dr.append(dict(ident=c.ident,turns=turns));save(label+"-dialogues-partial",dr)
         return dict(single=rows,dialogues=dr,summary=dialogue_summary(dr))
+    def anchor_probe(name):
+        model.set_adapter(name);model.eval();values=[]
+        with torch.inference_mode():
+            for aids,labels,aprefix in rehearsal:
+                suffix=aids[len(aprefix):]
+                x=torch.tensor([aids],dtype=torch.long)
+                logits=model(input_ids=x,attention_mask=torch.ones_like(x),use_cache=False,
+                    logits_to_keep=len(suffix)+1).logits[0,:-1]
+                value=F.cross_entropy(logits.float(),torch.tensor(suffix,dtype=torch.long))
+                if not torch.isfinite(value):raise RuntimeError("Nonfinite anchor probe")
+                values.append(float(value))
+        return dict(mean=math.fsum(values)/len(values),per_anchor=values)
     training={}
     for name in ARMS:
-        model.set_adapter(name);model.train();torch.manual_seed(SEED)
+        model.set_adapter(name)
+        before=anchor_probe(name)
+        if state_digest(state(name))!=initial_sha:raise RuntimeError("Adapter changed before training")
+        model.train();torch.manual_seed(SEED)
         params=[(k,p) for k,p in model.named_parameters() if p.requires_grad]
         if len(params)!=8 or sum(p.numel() for _,p in params)!=131072 or any(f".{name}.weight" not in k or ".q_proj." not in k for k,p in params):
             raise RuntimeError("Trainable parameter scope")
@@ -419,7 +463,8 @@ def run(out, anchor_curriculum="math"):
             av=float(anchor_loss.detach());anchor_loss.backward();del logits,anchor_loss
             if any(p.grad is None for p in ps):raise RuntimeError("Missing anchor gradient")
             anchor=[p.grad.detach().clone() for p in ps]
-            combined,m=combine(target,anchor,should_project(name,initial_cosine))
+            ratio_cap=MAX_TARGET_ANCHOR_NORM_RATIO if name=="ratio_capped" else None
+            combined,m=combine(target,anchor,should_project(name,initial_cosine),ratio_cap)
             if any(p.grad is not None for _,p in model.named_parameters() if not p.requires_grad):raise RuntimeError("Frozen gradient")
             for p,g in zip(ps,combined,strict=True):p.grad=g
             if not torch.isfinite(torch.nn.utils.clip_grad_norm_(ps,1.)):raise RuntimeError("Nonfinite gradient")
@@ -432,19 +477,29 @@ def run(out, anchor_curriculum="math"):
         opt.zero_grad(set_to_none=True);del opt
         final=state_digest(state(name))
         if final==initial_sha:raise RuntimeError("No learned change")
+        after=anchor_probe(name)
+        if state_digest(state(name))!=final:raise RuntimeError("Anchor probe changed adapter")
         model.save_pretrained(out/"trained",selected_adapters=[name],safe_serialization=True)
         w=out/"trained"/name/"adapter_model.safetensors"
         if state_digest(load_file(str(w),device="cpu"))!=final:raise RuntimeError("Checkpoint mismatch")
         training[name]=dict(initial_sha256=initial_sha,final_sha256=final,raw_sha256=file_digest(w),steps=len(metrics),
-            elapsed_ms=round((time.monotonic()-started)*1000),metrics=metrics)
-        if name==ARMS[0] and state_digest(state(ARMS[1]))!=initial_sha:raise RuntimeError("Inactive adapter drift")
+            elapsed_ms=round((time.monotonic()-started)*1000),
+            anchor_probe_before=before,anchor_probe_after=after,metrics=metrics)
+        if name==ARMS[0] and any(state_digest(state(other))!=initial_sha for other in ARMS[1:]):
+            raise RuntimeError("Inactive adapter drift")
         save("training",training)
     left,right=state(ARMS[0]),state(ARMS[1])
     if left.keys()!=right.keys():raise RuntimeError("Adapter key mismatch")
     divergence=math.sqrt(sum(float((left[k].double()-right[k].double()).square().sum()) for k in left))
-    gate=exposure_gate(training,divergence)
+    balance_left,balance_right=state("rehearsal"),state("ratio_capped")
+    if balance_left.keys()!=balance_right.keys():raise RuntimeError("Adapter key mismatch")
+    balance_divergence=math.sqrt(sum(float((balance_left[k].double()-balance_right[k].double()).square().sum())
+        for k in balance_left))
+    projection_gate=exposure_gate(training,divergence)
+    balance_gate=balance_exposure_gate(training,balance_divergence)
+    gate=dict(projection=projection_gate,ratio_capped=balance_gate)
     save("intervention",gate)
-    if not gate["pass_gate"]:
+    if not projection_gate["pass_gate"] or not balance_gate["pass_gate"]:
         save("report",dict(status="BLOCKED_UNEXERCISED_INTERVENTION",screening=manifest,
             intervention=gate,training=training,official_ai_rating=None,production_approved=False))
         return
@@ -455,16 +510,33 @@ def run(out, anchor_curriculum="math"):
     stable_dialog=lambda rows:[dict(ident=r["ident"],turns=[{k:v for k,v in t.items() if k!="elapsed_ms"} for t in r["turns"]]) for r in rows]
     exact=stable(results["base"]["single"])==stable(results["repeat_base"]["single"]) and stable_dialog(results["base"]["dialogues"])==stable_dialog(results["repeat_base"]["dialogues"])
     comparisons={n:dict(single=paired(results["base"]["single"],results[n]["single"]),dialogues=dialogue_pair(results["base"]["dialogues"],results[n]["dialogues"])) for n in ARMS}
-    control=dict(single=paired(results[ARMS[0]]["single"],results[ARMS[1]]["single"]),dialogues=dialogue_pair(results[ARMS[0]]["dialogues"],results[ARMS[1]]["dialogues"]))
-    save("report",dict(status="COMPLETE_PUBLIC_SCREENED_GRADIENT_INTERFERENCE" if exact else "BLOCKED_REPEAT_DRIFT",
+    control=dict(single=paired(results["rehearsal"]["single"],results["projection"]["single"]),
+        dialogues=dialogue_pair(results["rehearsal"]["dialogues"],results["projection"]["dialogues"]))
+    balance_control=dict(single=paired(results["rehearsal"]["single"],results["ratio_capped"]["single"]),
+        dialogues=dialogue_pair(results["rehearsal"]["dialogues"],results["ratio_capped"]["dialogues"]))
+    anchor_probe_summary={name:dict(
+        before_mean=training[name]["anchor_probe_before"]["mean"],
+        after_mean=training[name]["anchor_probe_after"]["mean"],
+        delta=training[name]["anchor_probe_after"]["mean"]-training[name]["anchor_probe_before"]["mean"])
+        for name in ARMS}
+    save("report",dict(status="COMPLETE_PUBLIC_RETENTION_GRADIENT_COMPARISON" if exact else "BLOCKED_REPEAT_DRIFT",
+        experiment=dict(
+            hypothesis="Capping target-gradient norm at 4x the retention-anchor norm reduces same-anchor post-training loss without held-out regressions.",
+            baseline="Matched rehearsal: equal-weight sum of target and anchor gradients.",
+            primary_metric="Mean cross-entropy on the same 24 retention-anchor prompts before and after each arm's training.",
+            promotion_decision="RESEARCH_ONLY_NOT_PROMOTED"),
         anchor_curriculum=anchor_curriculum,
         screening=manifest,screen_comparison=screen_comparison,intervention=gate,
+        anchor_probe_summary=anchor_probe_summary,
         base_reproduced=exact,model=MODEL,revision=REVISION,base_weight_sha256=hashes,train_sha256=data.digest(train),
         anchors_sha256=anchors_sha,dev_sha256=data.digest(dev),fresh_dialogue_sha256=live.digest(dialogues),
-        config=dict(cap=CAP,lr=LR,seed=SEED,screen_seed=screen_seed,layers=LAYERS),
+        config=dict(cap=CAP,lr=LR,seed=SEED,screen_seed=screen_seed,layers=LAYERS,
+            ratio_capped_max_target_anchor_norm=MAX_TARGET_ANCHOR_NORM_RATIO,
+            ratio_capped_exposure_min_steps=MIN_BALANCED_EXPOSURE),
         versions=dict(torch=torch.__version__,transformers=transformers.__version__,peft=peft.__version__),training=training,results=results,
-        versus_base=comparisons,projection_vs_rehearsal=control,official_ai_rating=None,production_approved=False,
-        scope=f"Matched 24 target + 24 {anchor_curriculum} anchors per arm, 92 held-out single prompts and 32 live turns per arm. Public FP32 CPU only; projection of screened conflicting target gradients is not a finite-step retention guarantee. No quantized transfer or independent score."))
+        versus_base=comparisons,projection_vs_rehearsal=control,ratio_capped_vs_rehearsal=balance_control,
+        official_ai_rating=None,production_approved=False,
+        scope=f"Matched 24 target + 24 {anchor_curriculum} anchors per arm, 92 held-out single prompts and 32 live turns per arm. Public FP32 CPU only; projection and target-gradient norm capping are not finite-step retention guarantees. No quantized transfer or independent score."))
     if not exact:raise RuntimeError("Base replay drift")
 
 if __name__=="__main__":
