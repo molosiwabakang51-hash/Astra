@@ -2,8 +2,6 @@ name: Paired benchmark scorer tests
 
 on:
   pull_request:
-    branches:
-      - main
     paths:
       - 'evaluation/score_paired_benchmark.py'
       - 'evaluation/tests/test_paired_benchmark_scorer.py'
