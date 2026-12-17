@@ -1,0 +1,100 @@
+name: Astra engineering orchestration
+on:
+  schedule:
+    - cron: '*/5 * * * *'
+  workflow_dispatch:
+  workflow_run:
+    workflows:
+      - Fast Astra Python regression checks
+      - Build Astra APK
+      - Qwen3 recovered compact checkpoint budget isolation
+      - Qwen3 signed logical label continuation
+    types: [completed]
+  pull_request:
+    paths:
+      - '.github/workflows/astra-engineering-orchestration.yml'
+      - 'scripts/quality/orchestrate_acie.py'
+      - 'scripts/tests/test_orchestrate_acie.py'
+permissions:
+  contents: read
+concurrency:
+  group: astra-orchestration-${{ github.event_name == 'pull_request' && github.ref || 'main' }}
+  cancel-in-progress: false
+jobs:
+  regression:
+    if: github.event_name == 'pull_request' && github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - run: python3 -m unittest discover -s scripts/tests -p test_orchestrate_acie.py
+  observe:
+    if: github.event_name != 'pull_request' && github.event.repository.private == false && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      retry_id: ${{ steps.inspect.outputs.retry_id }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Poll queue and recover completed workflow metadata
+        id: inspect
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_ID: ${{ github.event.workflow_run.id || 0 }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: python3 scripts/quality/orchestrate_acie.py inspect --event-id "$EVENT_ID" --branch "$DEFAULT_BRANCH"
+      - name: Validate new queue revision
+        if: steps.inspect.outputs.verify == 'true'
+        run: |
+          set +e
+          python3 scripts/quality/coordinate_acie_batches.py --owner E > queue-validation.json
+          plan_status=$?
+          python3 -m unittest discover -s scripts/tests -p test_coordinate_acie_batches.py
+          test_status=$?
+          printf '{"planner_exit":%s,"tests_exit":%s}\n' "$plan_status" "$test_status" > queue-validation-status.json
+          test "$plan_status" -eq 0 && test "$test_status" -eq 0
+      - name: Preserve queue validation attempt and status
+        if: always() && steps.inspect.outputs.verify == 'true'
+        uses: actions/upload-artifact@v6
+        with:
+          name: ${{ steps.inspect.outputs.marker }}
+          path: |
+            queue-validation.json
+            queue-validation-status.json
+          retention-days: 7
+          if-no-files-found: error
+      - name: Preserve changed evidence manifest
+        if: always() && steps.inspect.outputs.changed == 'true'
+        uses: actions/upload-artifact@v6
+        with:
+          name: ${{ steps.inspect.outputs.evidence_name }}
+          path: orchestration-evidence.json
+          retention-days: 7
+          if-no-files-found: error
+  retry-transient-ci:
+    needs: observe
+    if: needs.observe.outputs.retry_id != '' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Retry one eligible infrastructure failure
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ needs.observe.outputs.retry_id }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: python3 scripts/quality/orchestrate_acie.py retry --run-id "$RUN_ID" --branch "$DEFAULT_BRANCH"
