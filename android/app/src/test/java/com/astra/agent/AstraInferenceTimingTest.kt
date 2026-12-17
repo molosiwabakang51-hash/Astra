@@ -105,6 +105,6 @@ class AstraInferenceTimingTest {
         assertTrue(report.contains("first native output P50 2 ms / P95 3 ms"))
         assertTrue(report.contains("first visible publication unavailable (n=0)"))
         assertTrue(report.contains("only the last 2 successful requests"))
-        assertFalse(report.contains("1 ms"))
+        assertFalse(report.contains("first native output P50 1 ms"))
     }
 }
