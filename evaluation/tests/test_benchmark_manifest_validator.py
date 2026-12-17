@@ -18,11 +18,14 @@ EXAMPLE = json.loads(
 def strict_fixture():
     manifest = json.loads(json.dumps(EXAMPLE))
     manifest["cases"] = []
+    domains = sorted(validator.ALLOWED_DOMAINS)
     for i in range(120):
+        domain = domains[i % len(domains)]
+        domain_index = i // len(domains)
         manifest["cases"].append({
             "case_id": f"STRICT-{i:03}",
-            "domain": "reasoning",
-            "split": "held_out" if i < 30 else "development",
+            "domain": domain,
+            "split": "held_out" if domain_index < 4 else "development",
             "prompt": f"Evaluate this reasoning problem carefully and state the answer for item {i}.",
             "scoring": {"type": "rubric", "max_points": 4},
             "answer_key": None,
@@ -75,6 +78,14 @@ class ManifestValidatorTests(unittest.TestCase):
         manifest = strict_fixture()
         manifest["dialogues"] = manifest["dialogues"][:23]
         self.assertTrue(any("requires 24 dialogues" in e for e in validator.validate(manifest, strict=True)))
+
+    def test_strict_mode_rejects_domain_concentration(self):
+        manifest = strict_fixture()
+        for case in manifest["cases"]:
+            case["domain"] = "reasoning"
+        errors = validator.validate(manifest, strict=True)
+        self.assertTrue(any("requires at least 8 cases in domain" in e for e in errors))
+        self.assertTrue(any("requires at least 2 held_out cases in domain" in e for e in errors))
 
     def test_strict_mode_rejects_placeholder_prompts_and_dialogue_turns(self):
         manifest = strict_fixture()
