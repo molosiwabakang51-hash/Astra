@@ -1,0 +1,77 @@
+name: Qwen3 native noisy history neural transfer
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/qwen3-native-noisy-history.yml'
+      - 'scripts/quality/evaluate_qwen_native_noisy_history.py'
+      - 'scripts/quality/qwen_native_candidate_export.py'
+      - 'scripts/quality/qwen_history_susceptibility.py'
+      - 'scripts/quality/qwen_dialogue_termination.py'
+      - 'scripts/tests/test_qwen_native_noisy_history.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: astra-noisy-native-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  evaluate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    env:
+      HF_HUB_DISABLE_TELEMETRY: '1'
+      TOKENIZERS_PARALLELISM: 'false'
+      OMP_NUM_THREADS: '4'
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Validate native scoring and adapter identity
+        run: python -m unittest discover -s scripts/tests -p test_qwen_native_noisy_history.py -v
+      - name: Obtain exact runtime and verified GGUF
+        run: |
+          set -euo pipefail
+          python -c 'import sys; sys.path.insert(0,"scripts"); from prepare_offline_android import prepare_model; prepare_model()'
+          git clone --depth 1 --branch b12248 https://github.com/ggml-org/llama.cpp.git cpu-llama
+          [[ "$(git -C cpu-llama rev-parse HEAD)" == 3837bf0* ]]
+          cmake -S cpu-llama -B cpu-build -G Ninja -DCMAKE_BUILD_TYPE=Release -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_EXAMPLES=OFF -DLLAMA_BUILD_TOOLS=ON -DLLAMA_BUILD_SERVER=ON -DLLAMA_BUILD_UI=OFF -DLLAMA_USE_PREBUILT_UI=OFF -DGGML_CUDA=OFF
+          cmake --build cpu-build --target llama-server --parallel 4
+      - name: Install pinned tokenizer dependencies
+        run: |
+          python -m pip install --index-url https://download.pytorch.org/whl/cpu torch==2.7.1
+          python -m pip install safetensors==0.5.3 sentencepiece==0.2.0 transformers==4.52.4 huggingface-hub==0.32.4 numpy==2.2.6 jinja2==3.1.6
+          python -m pip install -e cpu-llama/gguf-py
+          python -m pip check
+          python -m unittest discover -s scripts/tests -p test_qwen_native_noisy_history.py -v
+      - name: Recover exact verified native adapter and FP32 reports
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/46189953671" | python -c 'import json,sys; r=json.load(sys.stdin); assert r["head_sha"]=="349a1d5eb3b1cfb6c6057ba03891fbf9b588f803" and r["status"]=="completed" and r["conclusion"]=="success"'
+          gh run download 46189953671 --repo "$GITHUB_REPOSITORY" --name qwen3-rationale-native-gguf --dir recovered-export
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/46255525674" | python -c 'import json,sys; r=json.load(sys.stdin); assert r["head_sha"]=="a26b320bd1505a782a8a1ebbb3f3ddba4e35c912" and r["conclusion"]=="success"'
+          gh run download 46255525674 --repo "$GITHUB_REPOSITORY" --name qwen3-terminal-margin-trained --dir candidates/terminal
+          gh run download 46255525674 --repo "$GITHUB_REPOSITORY" --name qwen3-terminal-margin-results --dir terminal-archive
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/46293670842" | python -c 'import json,sys; r=json.load(sys.stdin); assert r["head_sha"]=="238a6e3d24214972be15ccdc2073cd444c9957bc" and r["status"]=="completed" and r["conclusion"]=="failure"'
+          gh run download 46293670842 --repo "$GITHUB_REPOSITORY" --name qwen3-noisy-history-trained --dir candidates/noisy
+      - name: Evaluate actual native clean and noisy history transfer
+        timeout-minutes: 210
+        run: |
+          python scripts/quality/evaluate_qwen_native_noisy_history.py evaluation/native-noisy-history candidates recovered-export cpu-llama cpu-build/bin/llama-server terminal-archive
+          python -c 'import json; r=json.load(open("evaluation/native-noisy-history/report.json")); print(json.dumps({k:r[k] for k in ("comparisons_to_base","comparisons_to_margin","summaries","noisy_vs_clean")},indent=2))' >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: qwen3-native-noisy-history-results
+          path: |
+            evaluation/native-noisy-history/report.json
+            evaluation/native-noisy-history/*.partial.json
+            evaluation/native-noisy-history/*.native.log
+            evaluation/native-noisy-history/*.f32.gguf
+            evaluation/native-noisy-history/exports.json
+          if-no-files-found: warn
+          retention-days: 14
