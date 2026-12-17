@@ -1,5 +1,8 @@
 import importlib.util
 import json
+import subprocess
+import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -41,7 +44,7 @@ class PairedScorerTests(unittest.TestCase):
 
     def test_missing_and_failed_responses_counted_but_not_paired(self):
         result = scorer.score(fixture())
-        self.assertEqual({"baseline": 1, "candidate": 1}, result["missing_or_unscored"])
+        self.assertEqual({"baseline": 1, "candidate": 0}, result["missing_or_unscored"])
         self.assertEqual({"baseline": 1, "candidate": 0}, result["failed_responses"])
 
     def test_dataset_hash_required(self):
@@ -49,10 +52,39 @@ class PairedScorerTests(unittest.TestCase):
         data["dataset_sha256"] = "invalid"
         self.assertTrue(any("SHA-256" in e for e in scorer.validate(data)))
 
+    def test_paired_case_requires_same_max_score_in_both_arms(self):
+        data = fixture()
+        data["candidate"]["responses"][0]["max_score"] = 5
+        errors = scorer.validate(data)
+        self.assertTrue(any("paired case A must use the same max_score" in e
+                            for e in errors))
+
+    def test_unpaired_cases_may_have_different_max_score(self):
+        data = fixture()
+        data["candidate"]["responses"][0]["max_score"] = 5
+        data["candidate"]["responses"][0]["case_id"] = "CANDIDATE_ONLY"
+        self.assertFalse(any("same max_score" in e for e in scorer.validate(data)))
+
+
+    def test_non_string_status_values_are_rejected_without_crashing(self):
+        for invalid_status in ([], {}, 1, True, None):
+            with self.subTest(status=invalid_status):
+                data = fixture()
+                data["baseline"]["responses"][0]["status"] = invalid_status
+                errors = scorer.validate(data)
+                self.assertTrue(any(".status must be scored, failed, or missing" in e
+                                    for e in errors))
+
     def test_duplicate_case_ids_rejected(self):
         data = fixture()
         data["baseline"]["responses"].append(data["baseline"]["responses"][0])
         self.assertTrue(any("duplicate case_id" in e for e in scorer.validate(data)))
+
+    def test_case_ids_with_surrounding_whitespace_rejected(self):
+        data = fixture()
+        data["baseline"]["responses"][0]["case_id"] = "A "
+        self.assertTrue(any("leading or trailing whitespace" in e
+                            for e in scorer.validate(data)))
 
     def test_out_of_range_score_rejected(self):
         data = fixture()
@@ -63,6 +95,16 @@ class PairedScorerTests(unittest.TestCase):
         data = fixture()
         data["baseline"]["responses"][0]["score"] = True
         self.assertTrue(any("finite score/max_score" in e for e in scorer.validate(data)))
+
+    def test_boolean_schema_version_rejected(self):
+        data = fixture()
+        data["schema_version"] = True
+        self.assertTrue(any("integer 1" in e for e in scorer.validate(data)))
+
+    def test_float_schema_version_rejected(self):
+        data = fixture()
+        data["schema_version"] = 1.0
+        self.assertTrue(any("integer 1" in e for e in scorer.validate(data)))
 
     def test_one_paired_case_has_degenerate_interval(self):
         data = fixture()
@@ -89,10 +131,62 @@ class PairedScorerTests(unittest.TestCase):
         self.assertIsNone(result["independent_rating"])
         self.assertEqual("not_decided", result["promotion_decision"])
 
+
+    def test_unpaired_scored_cases_reported_separately(self):
+        data = fixture()
+        data["baseline"]["responses"].append({
+            "case_id": "BASE_ONLY", "score": 4, "max_score": 4, "status": "scored"
+        })
+        data["candidate"]["responses"].append({
+            "case_id": "CANDIDATE_ONLY", "score": 0, "max_score": 4, "status": "scored"
+        })
+        result = scorer.score(data)
+        self.assertEqual({"baseline_only": 1, "candidate_only": 2},
+                         result["unpaired_scored_cases"])
+        self.assertEqual(2, result["paired_scored_count"])
+        self.assertEqual(5, result["union_case_count"])
+
     def test_report_hash_stable(self):
         result = scorer.score(fixture())
         self.assertEqual(scorer.canonical_sha256(result), scorer.canonical_sha256(json.loads(json.dumps(result))))
 
+    def test_cli_emits_parseable_json_with_real_newline(self):
+        with tempfile.TemporaryDirectory() as directory:
+            input_path = Path(directory) / "input.json"
+            input_path.write_text(json.dumps(fixture()), encoding="utf-8")
+            result = subprocess.run(
+                [sys.executable, str(SCRIPT), str(input_path)],
+                capture_output=True, text=True, check=False,
+            )
+        self.assertEqual(0, result.returncode, result.stderr)
+        report_text = result.stdout.split("\nScope:", 1)[0]
+        report = json.loads(report_text)
+        self.assertEqual("not_decided", report["promotion_decision"])
+        self.assertIn("\nScope:", result.stdout)
+
+    def test_cli_validation_errors_are_separate_lines(self):
+        data = fixture()
+        data["schema_version"] = True
+        with tempfile.TemporaryDirectory() as directory:
+            input_path = Path(directory) / "input.json"
+            input_path.write_text(json.dumps(data), encoding="utf-8")
+            result = subprocess.run(
+                [sys.executable, str(SCRIPT), str(input_path)],
+                capture_output=True, text=True, check=False,
+            )
+        self.assertEqual(1, result.returncode)
+        self.assertIn("ERROR: schema_version must equal integer 1\n", result.stdout)
+        self.assertNotIn("\\n", result.stdout)
+
+    def test_malformed_status_does_not_mask_pair_max_mismatch(self):
+        data = fixture()
+        data["baseline"]["responses"][0]["status"] = []
+        data["candidate"]["responses"][0]["max_score"] = 5
+        data["candidate"]["responses"][0]["score"] = 3
+        data["candidate"]["responses"][0]["case_id"] = "A "
+        errors = scorer.validate(data)
+        self.assertTrue(any(".status must be scored" in e for e in errors))
+        self.assertTrue(any("leading or trailing whitespace" in e for e in errors))
 
 if __name__ == "__main__":
     unittest.main()

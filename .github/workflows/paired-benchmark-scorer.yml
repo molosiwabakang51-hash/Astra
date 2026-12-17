@@ -1,0 +1,43 @@
+name: Paired benchmark scorer tests
+
+on:
+  push:
+    branches:
+      - evaluation/paired-scorer-edge-cases-20261217
+    paths:
+      - 'evaluation/score_paired_benchmark.py'
+      - 'evaluation/tests/test_paired_benchmark_scorer.py'
+      - 'evaluation/paired_results.example.json'
+      - 'evaluation/PAIRED_SCORE_UTILITY.md'
+      - '.github/workflows/paired-benchmark-scorer.yml'
+  pull_request:
+    paths:
+      - 'evaluation/score_paired_benchmark.py'
+      - 'evaluation/tests/test_paired_benchmark_scorer.py'
+      - 'evaluation/paired_results.example.json'
+      - 'evaluation/PAIRED_SCORE_UTILITY.md'
+      - '.github/workflows/paired-benchmark-scorer.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: paired-benchmark-scorer-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  unittest:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Run paired scorer unit and CLI regressions
+        run: python -m unittest discover -s evaluation/tests -p 'test_paired_benchmark_scorer.py' -v
+      - name: Validate synthetic example and report generation
+        run: |
+          python evaluation/score_paired_benchmark.py evaluation/paired_results.example.json --output /tmp/paired-report.json
+          python -m json.tool /tmp/paired-report.json >/dev/null

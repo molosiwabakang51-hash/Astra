@@ -1,19 +1,4 @@
-"""Score paired Astra benchmark run outputs without model-based judging.
-
-Input JSON shape:
-{
-  "schema_version": 1,
-  "dataset_sha256": "<frozen manifest hash>",
-  "baseline": {"track": "base_qwen3_1_7b", "run_id": "...", "responses": [
-    {"case_id":"...", "score":0..4, "max_score":4, "status":"scored|failed|missing"}
-  ]},
-  "candidate": {"track":"optimized_model", "run_id":"...", "responses":[...]},
-  "independent_review": {"human_raters": 2, "blind": true, "adjudicated": true}
-}
-Scores must come from answer-key checks or documented human review, not this tool.
-This utility calculates paired outcomes and uncertainty only; it does not establish
-independent evaluation, benchmark validity, or an intelligence rating.
-"""
+"""Score paired benchmark outputs without model-based judging."""
 from __future__ import annotations
 
 import argparse
@@ -45,12 +30,14 @@ def _validate_arm(arm: Any, name: str) -> list[str]:
         case_id = response.get("case_id")
         if not isinstance(case_id, str) or not case_id.strip():
             errors.append(f"{prefix}.case_id must be non-empty")
+        elif case_id != case_id.strip():
+            errors.append(f"{prefix}.case_id must not have leading or trailing whitespace")
         elif case_id in seen:
             errors.append(f"{name} has duplicate case_id {case_id}")
         else:
             seen.add(case_id)
         status = response.get("status")
-        if status not in {"scored", "failed", "missing"}:
+        if not isinstance(status, str) or status not in {"scored", "failed", "missing"}:
             errors.append(f"{prefix}.status must be scored, failed, or missing")
         if status == "scored":
             score, maximum = response.get("score"), response.get("max_score")
@@ -66,13 +53,43 @@ def validate(data: Any) -> list[str]:
     if not isinstance(data, dict):
         return ["root must be an object"]
     errors = []
-    if data.get("schema_version") != 1:
-        errors.append("schema_version must equal 1")
+    schema_version = data.get("schema_version")
+    if isinstance(schema_version, bool) or not isinstance(schema_version, int) or schema_version != 1:
+        errors.append("schema_version must equal integer 1")
     digest = data.get("dataset_sha256")
     if not isinstance(digest, str) or len(digest) != 64 or any(c not in "0123456789abcdef" for c in digest.lower()):
         errors.append("dataset_sha256 must be a 64-character hexadecimal SHA-256")
     errors.extend(_validate_arm(data.get("baseline"), "baseline"))
     errors.extend(_validate_arm(data.get("candidate"), "candidate"))
+    baseline, candidate = data.get("baseline"), data.get("candidate")
+    if (isinstance(baseline, dict) and isinstance(candidate, dict)
+            and isinstance(baseline.get("responses"), list)
+            and isinstance(candidate.get("responses"), list)):
+        # Cross-check only valid, unique response IDs; malformed rows must not
+        # mask a paired-rubric mismatch or trigger a secondary exception.
+        baseline_scored, candidate_scored = {}, {}
+        for arm, destination in ((baseline, baseline_scored), (candidate, candidate_scored)):
+            seen_ids = set()
+            for response in arm["responses"]:
+                if not isinstance(response, dict):
+                    continue
+                case_id, status = response.get("case_id"), response.get("status")
+                if (not isinstance(case_id, str) or not case_id.strip()
+                        or case_id != case_id.strip() or case_id in seen_ids):
+                    continue
+                seen_ids.add(case_id)
+                if status != "scored":
+                    continue
+                maximum = response.get("max_score")
+                if (isinstance(maximum, bool) or not isinstance(maximum, (int, float))
+                        or not math.isfinite(maximum) or maximum <= 0):
+                    continue
+                destination[case_id] = maximum
+        for case_id in baseline_scored.keys() & candidate_scored.keys():
+            if baseline_scored[case_id] != candidate_scored[case_id]:
+                errors.append(
+                    f"paired case {case_id} must use the same max_score in baseline and candidate"
+                )
     review = data.get("independent_review")
     if not isinstance(review, dict):
         errors.append("independent_review must be an object")
@@ -93,25 +110,32 @@ def score(data: dict[str, Any]) -> dict[str, Any]:
     paired: list[tuple[float, float]] = []
     missing = {"baseline": 0, "candidate": 0}
     failures = {"baseline": 0, "candidate": 0}
+    unpaired = {"baseline_only": 0, "candidate_only": 0}
     for case_id in ids:
         values = []
         for name in ("baseline", "candidate"):
             item = arms[name].get(case_id)
-            if item is None or item["status"] != "scored":
+            if item is None:
                 missing[name] += 1
-                if item and item["status"] == "failed":
+                values.append(None)
+            elif item["status"] != "scored":
+                missing[name] += 1
+                if item["status"] == "failed":
                     failures[name] += 1
                 values.append(None)
             else:
                 values.append(item["score"] / item["max_score"])
         if all(v is not None for v in values):
             paired.append((values[0], values[1]))
+        elif values[0] is not None and values[1] is None:
+            unpaired["baseline_only"] += 1
+        elif values[0] is None and values[1] is not None:
+            unpaired["candidate_only"] += 1
     deltas = [candidate - baseline for baseline, candidate in paired]
     mean_delta = sum(deltas) / len(deltas) if deltas else None
     if len(deltas) > 1:
         variance = sum((d - mean_delta) ** 2 for d in deltas) / (len(deltas) - 1)
         standard_error = math.sqrt(variance / len(deltas))
-        # Approximate normal 95% interval; label it explicitly (not exact for small n).
         ci = [mean_delta - 1.96 * standard_error, mean_delta + 1.96 * standard_error]
     elif len(deltas) == 1:
         ci = [mean_delta, mean_delta]
@@ -120,9 +144,6 @@ def score(data: dict[str, Any]) -> dict[str, Any]:
     baseline_mean = sum(a for a, _ in paired) / len(paired) if paired else None
     candidate_mean = sum(b for _, b in paired) / len(paired) if paired else None
     review = data["independent_review"]
-    independent_claim_eligible = (
-        review["human_raters"] >= 2 and review["blind"] and review["adjudicated"]
-    )
     return {
         "dataset_sha256": data["dataset_sha256"],
         "baseline_track": data["baseline"]["track"],
@@ -137,11 +158,14 @@ def score(data: dict[str, Any]) -> dict[str, Any]:
         "approximate_normal_95_percent_ci_delta": ci,
         "missing_or_unscored": missing,
         "failed_responses": failures,
-        "independent_review_metadata_present": independent_claim_eligible,
+        "unpaired_scored_cases": unpaired,
+        "independent_review_metadata_present": (
+            review["human_raters"] >= 2 and review["blind"] and review["adjudicated"]
+        ),
         "independent_rating": None,
         "promotion_decision": "not_decided",
         "limitations": [
-            "Scores are supplied by external answer-key checks or human raters; this tool does not judge response quality.",
+            "Scores are supplied by answer-key checks or human raters; this tool does not judge response quality.",
             "The approximate normal confidence interval may be unreliable for small samples or non-normal paired deltas.",
             "No cases with a missing or failed response enter the paired mean; failures are counted and must be reviewed, not ignored.",
             "Human-review metadata is not proof that raters were actually independent or blinded.",
