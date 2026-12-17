@@ -1,0 +1,56 @@
+name: Qwen3 FP32 reference NLL numerical isolation
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/qwen3-reference-nll-isolation.yml'
+      - 'scripts/quality/qwen_reference_nll_isolation.py'
+      - 'scripts/tests/test_qwen_reference_nll_isolation.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: astra-nll-isolation-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  diagnose:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 65
+    env:
+      HF_HUB_DISABLE_TELEMETRY: '1'
+      TOKENIZERS_PARALLELISM: 'false'
+      OMP_NUM_THREADS: '4'
+      MKL_NUM_THREADS: '4'
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Verify numerical comparison
+        run: python -m unittest discover -s scripts/tests -p test_qwen_reference_nll_isolation.py -v
+      - name: Recover original learned checkpoint and exact archived reports
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/46255525674" | python -c 'import json,sys; r=json.load(sys.stdin); assert r["head_sha"]=="a26b320bd1505a782a8a1ebbb3f3ddba4e35c912" and r["conclusion"]=="success"'
+          gh run download 46255525674 --repo "$GITHUB_REPOSITORY" --name qwen3-terminal-margin-trained --dir learned
+          gh run download 46255525674 --repo "$GITHUB_REPOSITORY" --name qwen3-terminal-margin-results --dir original
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/46300859434" | python -c 'import json,sys; r=json.load(sys.stdin); assert r["head_sha"]=="df540310677026a6280f567c5457e5534f5cee95" and r["status"]=="completed" and r["conclusion"]=="failure"'
+          gh run download 46300859434 --repo "$GITHUB_REPOSITORY" --name qwen3-noisy-history-results --dir recovery
+      - name: Install pinned CPU dependencies
+        run: |
+          python -m pip install --index-url https://download.pytorch.org/whl/cpu torch==2.7.1
+          python -m pip install transformers==4.52.4 peft==0.15.2 accelerate==1.7.0 huggingface-hub==0.32.4 safetensors==0.5.3 numpy==2.2.6
+          python -m pip check
+      - name: Measure exact reference losses at 4, 1, 2 and repeated 4 threads
+        timeout-minutes: 45
+        run: python scripts/quality/qwen_reference_nll_isolation.py evaluation/nll-isolation original/report.json recovery/report.json learned/trained/with_margin
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: qwen3-reference-nll-isolation
+          path: evaluation/nll-isolation/
+          if-no-files-found: warn
+          retention-days: 14
