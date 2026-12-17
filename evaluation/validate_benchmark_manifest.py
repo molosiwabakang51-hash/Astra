@@ -27,6 +27,8 @@ ALLOWED_DOMAINS = {
     "correction_recovery", "multilingual", "tutoring",
 }
 
+PLACEHOLDER_MARKERS = ("placeholder", "replace with", "todo", "tbd", "lorem ipsum")
+
 
 def validate(manifest: Any, strict: bool = False) -> list[str]:
     errors: list[str] = []
@@ -91,6 +93,11 @@ def validate(manifest: Any, strict: bool = False) -> list[str]:
     if held_out == 0:
         errors.append("at least one held_out case is required")
     if strict:
+        for index, case in enumerate(cases):
+            if isinstance(case, dict) and isinstance(case.get("prompt"), str):
+                prompt_lower = case["prompt"].lower()
+                if any(marker in prompt_lower for marker in PLACEHOLDER_MARKERS):
+                    errors.append(f"cases[{index}].prompt contains a placeholder marker")
         if len(cases) < 120:
             errors.append(f"strict mode requires at least 120 cases; found {len(cases)}")
         if held_out / len(cases) < 0.25:
@@ -117,6 +124,8 @@ def validate(manifest: Any, strict: bool = False) -> list[str]:
                     not isinstance(turn, str) or not turn.strip() for turn in (turns or [])
                 ):
                     errors.append(f"dialogues[{index}].turns must be a list of non-empty strings")
+                elif any(any(marker in turn.lower() for marker in PLACEHOLDER_MARKERS) for turn in turns):
+                    errors.append(f"dialogues[{index}].turns contain a placeholder marker")
                 elif len(turns) >= 5:
                     qualifying += 1
             if qualifying < 24:
