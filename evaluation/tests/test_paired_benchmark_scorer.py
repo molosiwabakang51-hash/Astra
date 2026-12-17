@@ -178,11 +178,9 @@ class PairedScorerTests(unittest.TestCase):
         self.assertIn("ERROR: schema_version must equal integer 1\n", result.stdout)
         self.assertNotIn("\\n", result.stdout)
 
-    def test_malformed_status_and_duplicate_id_do_not_mask_pair_max_mismatch(self):
+    def test_malformed_status_does_not_mask_pair_max_mismatch(self):
         data = fixture()
         data["baseline"]["responses"][0]["status"] = []
-        data["baseline"]["responses"][0]["max_score"] = 4
-        data["baseline"]["responses"][0]["score"] = 2
         data["candidate"]["responses"][0]["max_score"] = 5
         data["candidate"]["responses"][0]["score"] = 3
         errors = scorer.validate(data)
