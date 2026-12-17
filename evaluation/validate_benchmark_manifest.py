@@ -35,6 +35,11 @@ def contains_placeholder_marker(text: str) -> bool:
     return PLACEHOLDER_PATTERN.search(text) is not None
 
 
+def normalize_text(text: str) -> str:
+    """Normalize case and whitespace for conservative exact-duplicate detection."""
+    return " ".join(text.casefold().split())
+
+
 def validate(manifest: Any, strict: bool = False) -> list[str]:
     errors: list[str] = []
     if not isinstance(manifest, dict):
@@ -57,6 +62,7 @@ def validate(manifest: Any, strict: bool = False) -> list[str]:
     held_out = 0
     domain_counts = {domain: 0 for domain in ALLOWED_DOMAINS}
     held_out_domain_counts = {domain: 0 for domain in ALLOWED_DOMAINS}
+    normalized_prompts: dict[str, int] = {}
     for index, case in enumerate(cases):
         prefix = f"cases[{index}]"
         if not isinstance(case, dict):
@@ -86,20 +92,29 @@ def validate(manifest: Any, strict: bool = False) -> list[str]:
             held_out += 1
             if isinstance(domain, str) and domain in ALLOWED_DOMAINS:
                 held_out_domain_counts[domain] += 1
-        if not isinstance(case.get("prompt"), str) or not case.get("prompt", "").strip():
+        prompt = case.get("prompt")
+        if not isinstance(prompt, str) or not prompt.strip():
             errors.append(f"{prefix}.prompt must be a non-empty string")
-        if (not isinstance(case.get("scoring"), dict) or not case.get("scoring")
-                or not isinstance(case.get("scoring", {}).get("type"), str)
-                or case.get("scoring", {}).get("type") not in {"rubric", "exact_match"}
-                or isinstance(case.get("scoring", {}).get("max_points"), bool)
-                or not isinstance(case.get("scoring", {}).get("max_points"), int)
-                or case.get("scoring", {}).get("max_points") <= 0):
+        else:
+            normalized = normalize_text(prompt)
+            previous = normalized_prompts.get(normalized)
+            if previous is not None:
+                errors.append(f"{prefix}.prompt duplicates normalized prompt in cases[{previous}]")
+            else:
+                normalized_prompts[normalized] = index
+        scoring = case.get("scoring")
+        if (not isinstance(scoring, dict) or not scoring
+                or not isinstance(scoring.get("type"), str)
+                or scoring.get("type") not in {"rubric", "exact_match"}
+                or isinstance(scoring.get("max_points"), bool)
+                or not isinstance(scoring.get("max_points"), int)
+                or scoring.get("max_points") <= 0):
             errors.append(f"{prefix}.scoring must have type rubric/exact_match and positive integer max_points")
         if "answer_key" not in case:
             errors.append(f"{prefix}.answer_key is required (use null only for rubric-scored tasks)")
-        elif case.get("scoring", {}).get("type") == "exact_match" and not isinstance(case.get("answer_key"), (str, int, float, bool)):
+        elif isinstance(scoring, dict) and scoring.get("type") == "exact_match" and not isinstance(case.get("answer_key"), (str, int, float, bool)):
             errors.append(f"{prefix}.answer_key must be a scalar for exact_match scoring")
-        elif case.get("scoring", {}).get("type") == "rubric" and case.get("answer_key") is not None and not isinstance(case.get("answer_key"), (str, dict, list)):
+        elif isinstance(scoring, dict) and scoring.get("type") == "rubric" and case.get("answer_key") is not None and not isinstance(case.get("answer_key"), (str, dict, list)):
             errors.append(f"{prefix}.answer_key must be null or rubric criteria")
 
     if held_out == 0:
@@ -107,8 +122,7 @@ def validate(manifest: Any, strict: bool = False) -> list[str]:
     if strict:
         for index, case in enumerate(cases):
             if isinstance(case, dict) and isinstance(case.get("prompt"), str):
-                prompt_lower = case["prompt"].lower()
-                if contains_placeholder_marker(prompt_lower):
+                if contains_placeholder_marker(case["prompt"]):
                     errors.append(f"cases[{index}].prompt contains a placeholder marker")
         if len(cases) < 120:
             errors.append(f"strict mode requires at least 120 cases; found {len(cases)}")
@@ -125,6 +139,7 @@ def validate(manifest: Any, strict: bool = False) -> list[str]:
         else:
             qualifying = 0
             dialogue_ids: set[str] = set()
+            dialogue_sequences: dict[tuple[str, ...], int] = {}
             for index, dialogue in enumerate(dialogues):
                 if not isinstance(dialogue, dict):
                     errors.append(f"dialogues[{index}] must be an object")
@@ -133,6 +148,8 @@ def validate(manifest: Any, strict: bool = False) -> list[str]:
                 turns = dialogue.get("turns")
                 if not isinstance(dialogue_id, str) or not dialogue_id.strip():
                     errors.append(f"dialogues[{index}].dialogue_id must be non-empty")
+                elif dialogue_id != dialogue_id.strip():
+                    errors.append(f"dialogues[{index}].dialogue_id must not have leading or trailing whitespace")
                 elif dialogue_id in dialogue_ids:
                     errors.append(f"duplicate dialogue_id: {dialogue_id}")
                 else:
@@ -143,8 +160,15 @@ def validate(manifest: Any, strict: bool = False) -> list[str]:
                     errors.append(f"dialogues[{index}].turns must be a list of non-empty strings")
                 elif any(contains_placeholder_marker(turn) for turn in turns):
                     errors.append(f"dialogues[{index}].turns contain a placeholder marker")
-                elif len(turns) >= 5:
-                    qualifying += 1
+                else:
+                    normalized_turns = tuple(normalize_text(turn) for turn in turns)
+                    previous = dialogue_sequences.get(normalized_turns)
+                    if previous is not None:
+                        errors.append(f"dialogues[{index}] duplicates normalized turn sequence in dialogues[{previous}]")
+                    else:
+                        dialogue_sequences[normalized_turns] = index
+                    if len(turns) >= 5:
+                        qualifying += 1
             if qualifying < 24:
                 errors.append(f"strict mode requires 24 dialogues with 5+ turns; found {qualifying}")
     return errors
