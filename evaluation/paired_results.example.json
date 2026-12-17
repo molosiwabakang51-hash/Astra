@@ -1,0 +1,43 @@
+{
+  "schema_version": 1,
+  "dataset_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "baseline": {
+    "track": "base_qwen3_1_7b",
+    "run_id": "synthetic-baseline",
+    "responses": [
+      {
+        "case_id": "SYN-001",
+        "score": 2,
+        "max_score": 4,
+        "status": "scored"
+      },
+      {
+        "case_id": "SYN-002",
+        "status": "missing"
+      }
+    ]
+  },
+  "candidate": {
+    "track": "optimized_model",
+    "run_id": "synthetic-candidate",
+    "responses": [
+      {
+        "case_id": "SYN-001",
+        "score": 3,
+        "max_score": 4,
+        "status": "scored"
+      },
+      {
+        "case_id": "SYN-002",
+        "score": 4,
+        "max_score": 4,
+        "status": "scored"
+      }
+    ]
+  },
+  "independent_review": {
+    "human_raters": 0,
+    "blind": false,
+    "adjudicated": false
+  }
+}
