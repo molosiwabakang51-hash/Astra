@@ -1,6 +1,15 @@
 name: Paired benchmark scorer tests
 
 on:
+  push:
+    branches:
+      - evaluation/paired-scorer-edge-cases-20261217
+    paths:
+      - 'evaluation/score_paired_benchmark.py'
+      - 'evaluation/tests/test_paired_benchmark_scorer.py'
+      - 'evaluation/paired_results.example.json'
+      - 'evaluation/PAIRED_SCORE_UTILITY.md'
+      - '.github/workflows/paired-benchmark-scorer.yml'
   pull_request:
     paths:
       - 'evaluation/score_paired_benchmark.py'
