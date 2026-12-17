@@ -35,8 +35,8 @@ def validate(manifest: Any, strict: bool = False) -> list[str]:
     missing = REQUIRED_TOP_LEVEL - set(manifest)
     if missing:
         errors.append(f"missing top-level fields: {sorted(missing)}")
-    if manifest.get("schema_version") != 1:
-        errors.append("schema_version must equal 1")
+    if isinstance(manifest.get("schema_version"), bool) or not isinstance(manifest.get("schema_version"), int) or manifest.get("schema_version") != 1:
+        errors.append("schema_version must equal integer 1")
     if manifest.get("track") not in ALLOWED_TRACKS:
         errors.append(f"track must be one of: {sorted(ALLOWED_TRACKS)}")
     if not isinstance(manifest.get("dataset_id"), str) or not manifest.get("dataset_id", "").strip():
@@ -59,23 +59,34 @@ def validate(manifest: Any, strict: bool = False) -> list[str]:
         case_id = case.get("case_id")
         if not isinstance(case_id, str) or not case_id.strip():
             errors.append(f"{prefix}.case_id must be a non-empty string")
+        elif case_id != case_id.strip():
+            errors.append(f"{prefix}.case_id must not have leading or trailing whitespace")
         elif case_id in ids:
             errors.append(f"duplicate case_id: {case_id}")
         else:
             ids.add(case_id)
-        if case.get("domain") not in ALLOWED_DOMAINS:
+        if not isinstance(case.get("domain"), str) or case.get("domain") not in ALLOWED_DOMAINS:
             errors.append(f"{prefix}.domain is invalid")
         split = case.get("split")
-        if split not in ALLOWED_SPLITS:
+        if not isinstance(split, str) or split not in ALLOWED_SPLITS:
             errors.append(f"{prefix}.split must be development or held_out")
         elif split == "held_out":
             held_out += 1
         if not isinstance(case.get("prompt"), str) or not case.get("prompt", "").strip():
             errors.append(f"{prefix}.prompt must be a non-empty string")
-        if not isinstance(case.get("scoring"), dict) or not case.get("scoring"):
-            errors.append(f"{prefix}.scoring must be a non-empty object")
+        if (not isinstance(case.get("scoring"), dict) or not case.get("scoring")
+                or not isinstance(case.get("scoring", {}).get("type"), str)
+                or case.get("scoring", {}).get("type") not in {"rubric", "exact_match"}
+                or isinstance(case.get("scoring", {}).get("max_points"), bool)
+                or not isinstance(case.get("scoring", {}).get("max_points"), int)
+                or case.get("scoring", {}).get("max_points") <= 0):
+            errors.append(f"{prefix}.scoring must have type rubric/exact_match and positive integer max_points")
         if "answer_key" not in case:
             errors.append(f"{prefix}.answer_key is required (use null only for rubric-scored tasks)")
+        elif case.get("scoring", {}).get("type") == "exact_match" and not isinstance(case.get("answer_key"), (str, int, float, bool)):
+            errors.append(f"{prefix}.answer_key must be a scalar for exact_match scoring")
+        elif case.get("scoring", {}).get("type") == "rubric" and case.get("answer_key") is not None and not isinstance(case.get("answer_key"), (str, dict, list)):
+            errors.append(f"{prefix}.answer_key must be null or rubric criteria")
 
     if held_out == 0:
         errors.append("at least one held_out case is required")
