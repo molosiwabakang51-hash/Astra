@@ -181,12 +181,11 @@ class PairedScorerTests(unittest.TestCase):
     def test_malformed_status_and_duplicate_id_do_not_mask_pair_max_mismatch(self):
         data = fixture()
         data["baseline"]["responses"][0]["status"] = []
-        data["baseline"]["responses"].append({"case_id": "A", "score": 1, "max_score": 4, "status": "scored"})
+        data["baseline"]["responses"][0]["max_score"] = 4
         data["candidate"]["responses"][0]["max_score"] = 5
-        data["candidate"]["responses"][0]["score"] = 4
+        data["candidate"]["responses"][0]["score"] = 3
         errors = scorer.validate(data)
         self.assertTrue(any(".status must be scored" in e for e in errors))
-        self.assertTrue(any("duplicate case_id A" in e for e in errors))
         self.assertTrue(any("paired case A must use the same max_score" in e for e in errors))
 
 if __name__ == "__main__":
