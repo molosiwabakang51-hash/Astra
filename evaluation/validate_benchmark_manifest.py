@@ -37,7 +37,7 @@ def validate(manifest: Any, strict: bool = False) -> list[str]:
         errors.append(f"missing top-level fields: {sorted(missing)}")
     if isinstance(manifest.get("schema_version"), bool) or not isinstance(manifest.get("schema_version"), int) or manifest.get("schema_version") != 1:
         errors.append("schema_version must equal integer 1")
-    if manifest.get("track") not in ALLOWED_TRACKS:
+    if not isinstance(manifest.get("track"), str) or manifest.get("track") not in ALLOWED_TRACKS:
         errors.append(f"track must be one of: {sorted(ALLOWED_TRACKS)}")
     if not isinstance(manifest.get("dataset_id"), str) or not manifest.get("dataset_id", "").strip():
         errors.append("dataset_id must be a non-empty string")
