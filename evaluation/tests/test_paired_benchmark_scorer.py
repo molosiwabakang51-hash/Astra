@@ -183,9 +183,10 @@ class PairedScorerTests(unittest.TestCase):
         data["baseline"]["responses"][0]["status"] = []
         data["candidate"]["responses"][0]["max_score"] = 5
         data["candidate"]["responses"][0]["score"] = 3
+        data["candidate"]["responses"][0]["case_id"] = "A "
         errors = scorer.validate(data)
         self.assertTrue(any(".status must be scored" in e for e in errors))
-        self.assertTrue(any("paired case A must use the same max_score" in e for e in errors))
+        self.assertTrue(any("leading or trailing whitespace" in e for e in errors))
 
 if __name__ == "__main__":
     unittest.main()
