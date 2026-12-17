@@ -28,7 +28,7 @@ mean delta, and an explicitly approximate normal 95% interval for that delta.
 ## Input
 
 See `evaluation/paired_results.example.json`. Use a frozen manifest SHA-256,
-unique case IDs, explicit run IDs and separate tracks. A response has
+unique trimmed case IDs (no leading/trailing whitespace), explicit run IDs and separate tracks. A response has
 `status=scored` with finite `score` and positive `max_score`, or
 `status=failed|missing` without a score requirement.
 
