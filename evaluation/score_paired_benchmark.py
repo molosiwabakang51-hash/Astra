@@ -30,6 +30,8 @@ def _validate_arm(arm: Any, name: str) -> list[str]:
         case_id = response.get("case_id")
         if not isinstance(case_id, str) or not case_id.strip():
             errors.append(f"{prefix}.case_id must be non-empty")
+        elif case_id != case_id.strip():
+            errors.append(f"{prefix}.case_id must not have leading or trailing whitespace")
         elif case_id in seen:
             errors.append(f"{name} has duplicate case_id {case_id}")
         else:
