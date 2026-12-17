@@ -64,11 +64,11 @@ jobs:
           name: acie-public-adaptive-recovery-only
           path: evaluation/adaptive-recovery-only/
           if-no-files-found: warn
-          retention-days: 14
+          retention-days: 90
       - uses: actions/upload-artifact@v6
         if: always()
         with:
           name: acie-public-adaptive-live-challenge
           path: evaluation/adaptive-live-challenge/
           if-no-files-found: warn
-          retention-days: 14
+          retention-days: 90
