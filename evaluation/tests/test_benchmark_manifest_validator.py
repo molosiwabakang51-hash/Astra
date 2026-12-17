@@ -15,6 +15,25 @@ EXAMPLE = json.loads(
 )
 
 
+def strict_fixture():
+    manifest = json.loads(json.dumps(EXAMPLE))
+    manifest["cases"] = []
+    for i in range(120):
+        manifest["cases"].append({
+            "case_id": f"STRICT-{i:03}",
+            "domain": "reasoning",
+            "split": "held_out" if i < 30 else "development",
+            "prompt": f"Placeholder prompt {i}; replace with independently authored task.",
+            "scoring": {"type": "rubric", "max_points": 4},
+            "answer_key": None,
+        })
+    manifest["dialogues"] = [
+        {"dialogue_id": f"D-{i:02}", "turns": [f"placeholder turn {j}" for j in range(5)]}
+        for i in range(24)
+    ]
+    return manifest
+
+
 class ManifestValidatorTests(unittest.TestCase):
     def test_example_manifest_is_structurally_valid(self):
         self.assertEqual([], validator.validate(EXAMPLE))
@@ -45,6 +64,17 @@ class ManifestValidatorTests(unittest.TestCase):
             validator.canonical_sha256(EXAMPLE),
             validator.canonical_sha256(json.loads(json.dumps(EXAMPLE))),
         )
+
+    def test_strict_fixture_meets_proposed_minimums(self):
+        self.assertEqual([], validator.validate(strict_fixture(), strict=True))
+
+    def test_strict_mode_rejects_small_example(self):
+        self.assertTrue(any("requires at least 120 cases" in e for e in validator.validate(EXAMPLE, strict=True)))
+
+    def test_strict_mode_rejects_insufficient_dialogues(self):
+        manifest = strict_fixture()
+        manifest["dialogues"] = manifest["dialogues"][:23]
+        self.assertTrue(any("requires 24 dialogues" in e for e in validator.validate(manifest, strict=True)))
 
 
 if __name__ == "__main__":
