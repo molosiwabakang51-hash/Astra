@@ -1,14 +1,16 @@
 """Small, dependency-free validator for Astra benchmark case manifests.
 
-This checks protocol structure and dataset hygiene only. It does not run Qwen,
-score answers, or claim an intelligence result. Usage:
-    python evaluation/validate_benchmark_manifest.py evaluation/benchmark_cases.example.json
+Checks structure and dataset hygiene only; it does not run Qwen, score answers,
+or claim an intelligence result.
+Usage:
+    python evaluation/validate_benchmark_manifest.py MANIFEST.json
+    python evaluation/validate_benchmark_manifest.py MANIFEST.json --strict
 """
 from __future__ import annotations
 
+import argparse
 import hashlib
 import json
-import sys
 from pathlib import Path
 from typing import Any
 
@@ -16,25 +18,17 @@ REQUIRED_TOP_LEVEL = {"schema_version", "track", "dataset_id", "cases"}
 REQUIRED_CASE_FIELDS = {"case_id", "domain", "split", "prompt", "scoring", "answer_key"}
 ALLOWED_SPLITS = {"development", "held_out"}
 ALLOWED_TRACKS = {
-    "base_qwen3_1_7b",
-    "optimized_model",
-    "adaptive_inference",
-    "complete_astra_engine",
-    "physical_android",
+    "base_qwen3_1_7b", "optimized_model", "adaptive_inference",
+    "complete_astra_engine", "physical_android",
 }
 ALLOWED_DOMAINS = {
-    "reasoning",
-    "instruction_adherence",
-    "math_logic",
-    "factuality_calibration",
-    "multi_turn_coherence",
-    "correction_recovery",
-    "multilingual",
-    "tutoring",
+    "reasoning", "instruction_adherence", "math_logic",
+    "factuality_calibration", "multi_turn_coherence",
+    "correction_recovery", "multilingual", "tutoring",
 }
 
 
-def validate(manifest: Any) -> list[str]:
+def validate(manifest: Any, strict: bool = False) -> list[str]:
     errors: list[str] = []
     if not isinstance(manifest, dict):
         return ["manifest root must be a JSON object"]
@@ -82,8 +76,40 @@ def validate(manifest: Any) -> list[str]:
             errors.append(f"{prefix}.scoring must be a non-empty object")
         if "answer_key" not in case:
             errors.append(f"{prefix}.answer_key is required (use null only for rubric-scored tasks)")
+
     if held_out == 0:
         errors.append("at least one held_out case is required")
+    if strict:
+        if len(cases) < 120:
+            errors.append(f"strict mode requires at least 120 cases; found {len(cases)}")
+        if held_out / len(cases) < 0.25:
+            errors.append(f"strict mode requires at least 25% held_out; found {held_out}/{len(cases)}")
+        dialogues = manifest.get("dialogues")
+        if not isinstance(dialogues, list):
+            errors.append("strict mode requires a dialogues array")
+        else:
+            qualifying = 0
+            dialogue_ids: set[str] = set()
+            for index, dialogue in enumerate(dialogues):
+                if not isinstance(dialogue, dict):
+                    errors.append(f"dialogues[{index}] must be an object")
+                    continue
+                dialogue_id = dialogue.get("dialogue_id")
+                turns = dialogue.get("turns")
+                if not isinstance(dialogue_id, str) or not dialogue_id.strip():
+                    errors.append(f"dialogues[{index}].dialogue_id must be non-empty")
+                elif dialogue_id in dialogue_ids:
+                    errors.append(f"duplicate dialogue_id: {dialogue_id}")
+                else:
+                    dialogue_ids.add(dialogue_id)
+                if not isinstance(turns, list) or any(
+                    not isinstance(turn, str) or not turn.strip() for turn in (turns or [])
+                ):
+                    errors.append(f"dialogues[{index}].turns must be a list of non-empty strings")
+                elif len(turns) >= 5:
+                    qualifying += 1
+            if qualifying < 24:
+                errors.append(f"strict mode requires 24 dialogues with 5+ turns; found {qualifying}")
     return errors
 
 
@@ -93,16 +119,17 @@ def canonical_sha256(manifest: Any) -> str:
 
 
 def main() -> int:
-    if len(sys.argv) != 2:
-        print(f"Usage: {Path(sys.argv[0]).name} MANIFEST.json", file=sys.stderr)
-        return 2
-    path = Path(sys.argv[1])
+    parser = argparse.ArgumentParser(description="Validate Astra benchmark manifest structure (not model quality).")
+    parser.add_argument("manifest", type=Path)
+    parser.add_argument("--strict", action="store_true",
+                        help="enforce proposed 120-case, 25%% held-out and 24×5-turn dialogue minimums")
+    args = parser.parse_args()
     try:
-        manifest = json.loads(path.read_text(encoding="utf-8"))
+        manifest = json.loads(args.manifest.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as exc:
-        print(f"ERROR: cannot read valid JSON manifest: {exc}", file=sys.stderr)
+        print(f"ERROR: cannot read valid JSON manifest: {exc}")
         return 2
-    errors = validate(manifest)
+    errors = validate(manifest, strict=args.strict)
     if errors:
         for error in errors:
             print(f"ERROR: {error}")
