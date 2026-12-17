@@ -58,6 +58,27 @@ def validate(data: Any) -> list[str]:
         errors.append("dataset_sha256 must be a 64-character hexadecimal SHA-256")
     errors.extend(_validate_arm(data.get("baseline"), "baseline"))
     errors.extend(_validate_arm(data.get("candidate"), "candidate"))
+    baseline, candidate = data.get("baseline"), data.get("candidate")
+    if (isinstance(baseline, dict) and isinstance(candidate, dict)
+            and isinstance(baseline.get("responses"), list)
+            and isinstance(candidate.get("responses"), list)):
+        baseline_scored = {
+            response.get("case_id"): response.get("max_score")
+            for response in baseline["responses"]
+            if isinstance(response, dict) and response.get("status") == "scored"
+            and isinstance(response.get("case_id"), str)
+        }
+        candidate_scored = {
+            response.get("case_id"): response.get("max_score")
+            for response in candidate["responses"]
+            if isinstance(response, dict) and response.get("status") == "scored"
+            and isinstance(response.get("case_id"), str)
+        }
+        for case_id in baseline_scored.keys() & candidate_scored.keys():
+            if baseline_scored[case_id] != candidate_scored[case_id]:
+                errors.append(
+                    f"paired case {case_id} must use the same max_score in baseline and candidate"
+                )
     review = data.get("independent_review")
     if not isinstance(review, dict):
         errors.append("independent_review must be an object")
