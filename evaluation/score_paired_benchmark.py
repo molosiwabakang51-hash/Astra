@@ -1,19 +1,4 @@
-"""Score paired Astra benchmark run outputs without model-based judging.
-
-Input JSON shape:
-{
-  "schema_version": 1,
-  "dataset_sha256": "<frozen manifest hash>",
-  "baseline": {"track": "base_qwen3_1_7b", "run_id": "...", "responses": [
-    {"case_id":"...", "score":0..4, "max_score":4, "status":"scored|failed|missing"}
-  ]},
-  "candidate": {"track":"optimized_model", "run_id":"...", "responses":[...]},
-  "independent_review": {"human_raters": 2, "blind": true, "adjudicated": true}
-}
-Scores must come from answer-key checks or documented human review, not this tool.
-This utility calculates paired outcomes and uncertainty only; it does not establish
-independent evaluation, benchmark validity, or an intelligence rating.
-"""
+"""Score paired benchmark outputs without model-based judging."""
 from __future__ import annotations
 
 import argparse
@@ -66,8 +51,8 @@ def validate(data: Any) -> list[str]:
     if not isinstance(data, dict):
         return ["root must be an object"]
     errors = []
-    if data.get("schema_version") != 1:
-        errors.append("schema_version must equal 1")
+    if isinstance(data.get("schema_version"), bool) or data.get("schema_version") != 1:
+        errors.append("schema_version must equal integer 1")
     digest = data.get("dataset_sha256")
     if not isinstance(digest, str) or len(digest) != 64 or any(c not in "0123456789abcdef" for c in digest.lower()):
         errors.append("dataset_sha256 must be a 64-character hexadecimal SHA-256")
@@ -111,7 +96,6 @@ def score(data: dict[str, Any]) -> dict[str, Any]:
     if len(deltas) > 1:
         variance = sum((d - mean_delta) ** 2 for d in deltas) / (len(deltas) - 1)
         standard_error = math.sqrt(variance / len(deltas))
-        # Approximate normal 95% interval; label it explicitly (not exact for small n).
         ci = [mean_delta - 1.96 * standard_error, mean_delta + 1.96 * standard_error]
     elif len(deltas) == 1:
         ci = [mean_delta, mean_delta]
@@ -120,9 +104,6 @@ def score(data: dict[str, Any]) -> dict[str, Any]:
     baseline_mean = sum(a for a, _ in paired) / len(paired) if paired else None
     candidate_mean = sum(b for _, b in paired) / len(paired) if paired else None
     review = data["independent_review"]
-    independent_claim_eligible = (
-        review["human_raters"] >= 2 and review["blind"] and review["adjudicated"]
-    )
     return {
         "dataset_sha256": data["dataset_sha256"],
         "baseline_track": data["baseline"]["track"],
@@ -137,11 +118,14 @@ def score(data: dict[str, Any]) -> dict[str, Any]:
         "approximate_normal_95_percent_ci_delta": ci,
         "missing_or_unscored": missing,
         "failed_responses": failures,
-        "independent_review_metadata_present": independent_claim_eligible,
+        "independent_review_metadata_present": (
+            review["human_raters"] >= 2 and review["blind"] and review["adjudicated"
+            ]
+        ),
         "independent_rating": None,
         "promotion_decision": "not_decided",
         "limitations": [
-            "Scores are supplied by external answer-key checks or human raters; this tool does not judge response quality.",
+            "Scores are supplied by answer-key checks or human raters; this tool does not judge response quality.",
             "The approximate normal confidence interval may be unreliable for small samples or non-normal paired deltas.",
             "No cases with a missing or failed response enter the paired mean; failures are counted and must be reviewed, not ignored.",
             "Human-review metadata is not proof that raters were actually independent or blinded.",
@@ -167,11 +151,11 @@ def main() -> int:
         return 2
     errors = validate(data)
     if errors:
-        print("\n".join(f"ERROR: {error}" for error in errors))
+        print("\\n".join(f"ERROR: {error}" for error in errors))
         return 1
     report = score(data)
     report["report_sha256"] = canonical_sha256(report)
-    rendered = json.dumps(report, indent=2, ensure_ascii=False) + "\n"
+    rendered = json.dumps(report, indent=2, ensure_ascii=False) + "\\n"
     if args.output:
         try:
             args.output.write_text(rendered, encoding="utf-8")
