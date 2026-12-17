@@ -1,0 +1,57 @@
+name: Qwen3 fresh algorithmic mathematical transfer
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/qwen3-fresh-math-transfer.yml'
+      - 'scripts/quality/qwen_fresh_math_transfer.py'
+      - 'scripts/quality/evaluate_qwen_fresh_math_transfer.py'
+      - 'scripts/tests/test_qwen_fresh_math_transfer.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: astra-fresh-math-transfer-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  evaluate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 95
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Verify fresh curriculum and grading
+        run: python -m unittest discover -s scripts/tests -p test_qwen_fresh_math_transfer.py -v
+      - name: Recover exact experimental query mask
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/46410508852" | python -c 'import sys,json; r=json.load(sys.stdin); assert r["head_sha"]=="e3325375aed9f35b2bf67826f52f723ef135d865" and r["conclusion"]=="success"'
+          gh run download 46410508852 --repo "$GITHUB_REPOSITORY" --name qwen3-native-late-projection-factorial --dir recovered
+          echo '4017607241301efbb64a326e0c70765e6f37e94ee969e376d798950f4bca77c6  recovered/early_plus_late_q.f32.gguf' | sha256sum -c -
+          echo 'a4bcd2da987f34ff33feb2489a3608c07f857555651f0ca02a24e380755815a5  recovered/report.json' | sha256sum -c -
+      - name: Prepare pinned native inference
+        run: |
+          set -euo pipefail
+          python -c 'import sys; sys.path.insert(0,"scripts"); from prepare_offline_android import prepare_model; prepare_model()'
+          git clone --depth 1 --branch b12248 https://github.com/ggml-org/llama.cpp.git cpu-llama
+          [[ "$(git -C cpu-llama rev-parse HEAD)" == 3837bf0* ]]
+          cmake -S cpu-llama -B cpu-build -G Ninja -DCMAKE_BUILD_TYPE=Release -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_EXAMPLES=OFF -DLLAMA_BUILD_TOOLS=ON -DLLAMA_BUILD_SERVER=ON -DLLAMA_BUILD_UI=OFF -DLLAMA_USE_PREBUILT_UI=OFF -DGGML_CUDA=OFF
+          cmake --build cpu-build --target llama-server --parallel 4
+      - name: Actual fresh base versus query comparison
+        timeout-minutes: 65
+        run: |
+          set -euo pipefail
+          MODEL="$(python -c 'import sys; sys.path.insert(0,"scripts"); from prepare_offline_android import MODEL_PATH; print(MODEL_PATH.resolve())')"
+          python scripts/quality/evaluate_qwen_fresh_math_transfer.py evaluation/fresh-math "$MODEL" cpu-build/bin/llama-server recovered
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: qwen3-public-fresh-math-transfer
+          path: evaluation/fresh-math/
+          if-no-files-found: warn
+          retention-days: 14
