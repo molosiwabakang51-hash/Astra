@@ -65,18 +65,26 @@ def validate(data: Any) -> list[str]:
     if (isinstance(baseline, dict) and isinstance(candidate, dict)
             and isinstance(baseline.get("responses"), list)
             and isinstance(candidate.get("responses"), list)):
-        baseline_scored = {
-            response.get("case_id"): response.get("max_score")
-            for response in baseline["responses"]
-            if isinstance(response, dict) and response.get("status") == "scored"
-            and isinstance(response.get("case_id"), str)
-        }
-        candidate_scored = {
-            response.get("case_id"): response.get("max_score")
-            for response in candidate["responses"]
-            if isinstance(response, dict) and response.get("status") == "scored"
-            and isinstance(response.get("case_id"), str)
-        }
+        # Cross-check only valid, unique response IDs; malformed rows must not
+        # mask a paired-rubric mismatch or trigger a secondary exception.
+        baseline_scored, candidate_scored = {}, {}
+        for arm, destination in ((baseline, baseline_scored), (candidate, candidate_scored)):
+            seen_ids = set()
+            for response in arm["responses"]:
+                if not isinstance(response, dict):
+                    continue
+                case_id, status = response.get("case_id"), response.get("status")
+                if (not isinstance(case_id, str) or not case_id.strip()
+                        or case_id != case_id.strip() or case_id in seen_ids):
+                    continue
+                seen_ids.add(case_id)
+                if status != "scored":
+                    continue
+                maximum = response.get("max_score")
+                if (isinstance(maximum, bool) or not isinstance(maximum, (int, float))
+                        or not math.isfinite(maximum) or maximum <= 0):
+                    continue
+                destination[case_id] = maximum
         for case_id in baseline_scored.keys() & candidate_scored.keys():
             if baseline_scored[case_id] != candidate_scored[case_id]:
                 errors.append(
