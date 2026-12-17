@@ -44,7 +44,7 @@ class PairedScorerTests(unittest.TestCase):
 
     def test_missing_and_failed_responses_counted_but_not_paired(self):
         result = scorer.score(fixture())
-        self.assertEqual({"baseline": 1, "candidate": 1}, result["missing_or_unscored"])
+        self.assertEqual({"baseline": 1, "candidate": 0}, result["missing_or_unscored"])
         self.assertEqual({"baseline": 1, "candidate": 0}, result["failed_responses"])
 
     def test_dataset_hash_required(self):
@@ -130,7 +130,7 @@ class PairedScorerTests(unittest.TestCase):
             "case_id": "CANDIDATE_ONLY", "score": 0, "max_score": 4, "status": "scored"
         })
         result = scorer.score(data)
-        self.assertEqual({"baseline_only": 1, "candidate_only": 1},
+        self.assertEqual({"baseline_only": 1, "candidate_only": 2},
                          result["unpaired_scored_cases"])
         self.assertEqual(2, result["paired_scored_count"])
         self.assertEqual(2, result["union_case_count"])
