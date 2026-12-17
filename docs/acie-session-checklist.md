@@ -946,5 +946,11 @@ All ten categories reviewed; 119 ACIE rows directly recounted, 29 checked and 90
 ## 17 December 2026 — AIMS toggle-squash implementation
 
 - A reusable `AstraToggleSquash` primitive was added for the secure-lock and adaptive-reasoning switches. It preserves the existing Switch semantics and callback behavior, uses a 120 ms press/check response, and disables animation when Android animator duration scale is zero.
-- Focused JVM policy tests cover reduced-motion, disabled, pressed and checked states. Android unit-test and physical-device acceptance remain pending.
+- Focused JVM policy tests cover reduced-motion, disabled, pressed and checked states. Exact-branch hosted Android run `50079551311` passed unit tests, FULL/LITE builds, signing and artifact publication. Physical-device, TalkBack, large-font and reduced-motion acceptance remain pending.
 - This UI implementation does not change the 119 ACIE parent requirements or any intelligence score. Neural, P0 handset, independent evaluation and release gates remain unchanged.
+## 17 December 2026 — live timing and LITE evidence reconciliation
+
+- Merged PR #669 for privacy-safe native timing summaries at `c5f575f9426d056e81a08a48aadceddf3029e45c`. Exact-head hosted Android run `50074688749` passed 1,191 JVM/Android tests and the FULL/LITE build, signing and artifact publication after a corrected test assertion; final hosted test count is the CI result, not a physical-device benchmark.
+- Manual standard-LITE workflow `50077048635` passed on `main` at `c5f575f9426d056e81a08a48aadceddf3029e45c`. Artifact `Astra-v0.12.2-LITE-manual-model-import` reports 74,530,544 bytes (about 71.08 MiB) across its ZIP, below the 300,000,000-byte APK cap. The workflow publishes v0.12.2/versionCode 29 with package `com.astra.agent`; this is CI packaging evidence, not same-key handset installation or physical-device acceptance.
+- P0 issue #331 remains open. Native timing summaries improve reproducible measurement but do not prove ANR containment or repair a blocked JNI call. SM-A566B, `adb`, 20-turn, 10-stop/retry and low-memory/thermal traces remain unavailable.
+- The 119 parent rows and formal tracker remain unchanged: 29/119 engineering checks, 90 open; formal #166 acceptance 0/119. No independent 80/90 intelligence score or neural gain is claimed.
