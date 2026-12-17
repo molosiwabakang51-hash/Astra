@@ -11,6 +11,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import re
 from pathlib import Path
 from typing import Any
 
@@ -27,7 +28,11 @@ ALLOWED_DOMAINS = {
     "correction_recovery", "multilingual", "tutoring",
 }
 
-PLACEHOLDER_MARKERS = ("placeholder", "replace with", "todo", "tbd", "lorem ipsum")
+PLACEHOLDER_PATTERN = re.compile(r"\\b(?:placeholder|todo|tbd)\\b|\\breplace\\s+with\\b|\\blorem\\s+ipsum\\b", re.IGNORECASE)
+
+
+def contains_placeholder_marker(text: str) -> bool:
+    return PLACEHOLDER_PATTERN.search(text) is not None
 
 
 def validate(manifest: Any, strict: bool = False) -> list[str]:
@@ -96,7 +101,7 @@ def validate(manifest: Any, strict: bool = False) -> list[str]:
         for index, case in enumerate(cases):
             if isinstance(case, dict) and isinstance(case.get("prompt"), str):
                 prompt_lower = case["prompt"].lower()
-                if any(marker in prompt_lower for marker in PLACEHOLDER_MARKERS):
+                if contains_placeholder_marker(prompt_lower):
                     errors.append(f"cases[{index}].prompt contains a placeholder marker")
         if len(cases) < 120:
             errors.append(f"strict mode requires at least 120 cases; found {len(cases)}")
@@ -124,7 +129,7 @@ def validate(manifest: Any, strict: bool = False) -> list[str]:
                     not isinstance(turn, str) or not turn.strip() for turn in (turns or [])
                 ):
                     errors.append(f"dialogues[{index}].turns must be a list of non-empty strings")
-                elif any(any(marker in turn.lower() for marker in PLACEHOLDER_MARKERS) for turn in turns):
+                elif any(contains_placeholder_marker(turn) for turn in turns):
                     errors.append(f"dialogues[{index}].turns contain a placeholder marker")
                 elif len(turns) >= 5:
                     qualifying += 1
