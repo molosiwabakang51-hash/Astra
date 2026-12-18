@@ -1,0 +1,95 @@
+{
+  "schema_version": 1,
+  "track": "base_qwen3_1_7b",
+  "dataset_id": "example-not-benchmark-data-v1",
+  "cases": [
+    {
+      "case_id": "EX-001",
+      "domain": "reasoning",
+      "split": "development",
+      "prompt": "Example placeholder: solve a novel reasoning task.",
+      "scoring": {
+        "type": "rubric",
+        "max_points": 4
+      },
+      "answer_key": null
+    },
+    {
+      "case_id": "EX-002",
+      "domain": "instruction_adherence",
+      "split": "held_out",
+      "prompt": "Example placeholder: follow two explicit formatting constraints.",
+      "scoring": {
+        "type": "rubric",
+        "max_points": 4
+      },
+      "answer_key": null
+    },
+    {
+      "case_id": "EX-003",
+      "domain": "math_logic",
+      "split": "development",
+      "prompt": "Example placeholder: compute a short arithmetic result.",
+      "scoring": {
+        "type": "exact_match",
+        "max_points": 4
+      },
+      "answer_key": "REPLACE_WITH_VERIFIED_KEY"
+    },
+    {
+      "case_id": "EX-004",
+      "domain": "factuality_calibration",
+      "split": "held_out",
+      "prompt": "Example placeholder: answer only from provided evidence and state uncertainty.",
+      "scoring": {
+        "type": "rubric",
+        "max_points": 4
+      },
+      "answer_key": null
+    },
+    {
+      "case_id": "EX-005",
+      "domain": "multi_turn_coherence",
+      "split": "development",
+      "prompt": "Example placeholder: track a user-defined entity across turns.",
+      "scoring": {
+        "type": "rubric",
+        "max_points": 4
+      },
+      "answer_key": null
+    },
+    {
+      "case_id": "EX-006",
+      "domain": "correction_recovery",
+      "split": "held_out",
+      "prompt": "Example placeholder: correct a prior answer after reliable feedback.",
+      "scoring": {
+        "type": "rubric",
+        "max_points": 4
+      },
+      "answer_key": null
+    },
+    {
+      "case_id": "EX-007",
+      "domain": "multilingual",
+      "split": "development",
+      "prompt": "Example placeholder: preserve meaning in a requested language.",
+      "scoring": {
+        "type": "rubric",
+        "max_points": 4
+      },
+      "answer_key": null
+    },
+    {
+      "case_id": "EX-008",
+      "domain": "tutoring",
+      "split": "held_out",
+      "prompt": "Example placeholder: explain a concept with appropriate scaffolding.",
+      "scoring": {
+        "type": "rubric",
+        "max_points": 4
+      },
+      "answer_key": null
+    }
+  ]
+}

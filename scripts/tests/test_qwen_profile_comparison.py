@@ -149,12 +149,37 @@ class QwenProfileComparisonTests(unittest.TestCase):
             self.assertFalse(a["cache_prompt"])
             self.assertFalse(b["cache_prompt"])
 
+    def test_sampling_result_contains_paired_per_mode_comparison(self):
+        calls = []
+        def fake(payload):
+            calls.append(payload)
+            content = "NO" if payload["temperature"] < 0.5 else "YES"
+            return dict(generation_settings=payload, stop_type="eos",
+                        truncated=False, tokens_predicted=1, content=content)
+        result = comparison.evaluate(42, fake, "sampling")
+        self.assertEqual(len(calls), 48)
+        self.assertEqual(sum(result["matched"].values()), 12)
+        for mode in ("direct", "think"):
+            for candidate in ("qwen_direct", "qwen_think"):
+                pair = result["matched"][f"{mode}:{candidate}"]
+                self.assertEqual(pair["matched_cases"], 12)
+                self.assertEqual(pair["baseline_correct"], 12)
+                self.assertEqual(pair["candidate_correct"], 0)
+                self.assertEqual(pair["baseline_only_correct"], 12)
+                self.assertEqual(pair["candidate_only_correct"], 0)
+                self.assertEqual(pair["both_correct"], 0)
+                self.assertEqual(pair["neither_correct"], 0)
+
     def test_native_comparison_workflow_is_bounded_and_pinned(self):
         source = (comparison.ROOT / ".github/workflows/qwen3-profile-evaluation.yml").read_text()
         for marker in ("runs-on: ubuntu-24.04", "timeout-minutes: 35",
                        "3837bf0", "prepare_model()", "llama-server",
                        "run_qwen_profile_comparison.py"):
             self.assertIn(marker, source)
+        self.assertIn("Compare legacy and Qwen3-recommended sampling profiles on the actual model", source)
+        self.assertIn("github.event_name == 'pull_request' || inputs.suite == 'sampling'", source)
+        self.assertIn("--experiment sampling --seed 83712049", source)
+        self.assertIn("- sampling", source)
         self.assertNotIn("schedule:", source)
         self.assertNotIn("secrets.", source)
 
