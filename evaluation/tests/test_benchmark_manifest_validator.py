@@ -31,7 +31,12 @@ def strict_fixture():
             "answer_key": {"criteria": [f"Criterion {i}: independently authored and answerable task-specific requirement."]},
         })
     manifest["dialogues"] = [
-        {"dialogue_id": f"D-{i:02}", "turns": [f"Dialogue {i}, turn {j}: continue discussing a reasoning question." for j in range(5)]}
+        {
+            "dialogue_id": f"D-{i:02}",
+            "split": "held_out" if (i * 5) // len(domains) < 4 else "development",
+            "case_ids": [f"STRICT-{i * 5:03}"],
+            "turns": [f"Dialogue {i}, turn {j}: continue discussing a reasoning question." for j in range(5)],
+        }
         for i in range(24)
     ]
     return manifest
@@ -111,6 +116,31 @@ class ManifestValidatorTests(unittest.TestCase):
         errors = validator.validate(manifest, strict=True)
         self.assertTrue(any("prompt contains a placeholder marker" in e for e in errors))
         self.assertTrue(any("turns contain a placeholder marker" in e for e in errors))
+
+    def test_strict_dialogue_rejects_unknown_case_reference(self):
+        manifest = strict_fixture()
+        manifest["dialogues"][0]["case_ids"] = ["MISSING-CASE"]
+        self.assertTrue(any("references unknown case_id" in e
+                            for e in validator.validate(manifest, strict=True)))
+
+    def test_strict_dialogue_rejects_duplicate_case_references(self):
+        manifest = strict_fixture()
+        ref = manifest["dialogues"][0]["case_ids"][0]
+        manifest["dialogues"][0]["case_ids"] = [ref, ref]
+        self.assertTrue(any("duplicate reference" in e
+                            for e in validator.validate(manifest, strict=True)))
+
+    def test_strict_dialogue_rejects_split_mismatch(self):
+        manifest = strict_fixture()
+        manifest["dialogues"][0]["split"] = "development"
+        self.assertTrue(any("split does not match referenced case split" in e
+                            for e in validator.validate(manifest, strict=True)))
+
+    def test_strict_dialogue_rejects_mixed_split_references(self):
+        manifest = strict_fixture()
+        manifest["dialogues"][0]["case_ids"] = ["STRICT-000", "STRICT-035"]
+        self.assertTrue(any("must not mix development and held_out" in e
+                            for e in validator.validate(manifest, strict=True)))
 
     def test_strict_mode_rejects_duplicate_dialogue_sequences(self):
         manifest = strict_fixture()
