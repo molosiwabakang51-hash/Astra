@@ -192,6 +192,34 @@ def validate(manifest: Any, strict: bool = False) -> list[str]:
                         dialogue_sequences[normalized_turns] = index
                     if len(turns) >= 5:
                         qualifying += 1
+                if strict:
+                    case_refs = dialogue.get("case_ids")
+                    dialogue_split = dialogue.get("split")
+                    if not isinstance(dialogue_split, str) or dialogue_split not in ALLOWED_SPLITS:
+                        errors.append(f"dialogues[{index}].split must be development or held_out in strict mode")
+                    if not isinstance(case_refs, list) or not case_refs:
+                        errors.append(f"dialogues[{index}].case_ids must be a non-empty case-ID list in strict mode")
+                    else:
+                        seen_refs: set[str] = set()
+                        referenced_splits: set[str] = set()
+                        for ref_index, case_ref in enumerate(case_refs):
+                            if not isinstance(case_ref, str) or not case_ref.strip():
+                                errors.append(f"dialogues[{index}].case_ids[{ref_index}] must be a non-empty string")
+                                continue
+                            if case_ref in seen_refs:
+                                errors.append(f"dialogues[{index}].case_ids contains duplicate reference: {case_ref}")
+                                continue
+                            seen_refs.add(case_ref)
+                            if case_ref not in ids:
+                                errors.append(f"dialogues[{index}].case_ids references unknown case_id: {case_ref}")
+                                continue
+                            matched = next((item for item in cases if isinstance(item, dict) and item.get("case_id") == case_ref), None)
+                            if matched is not None and matched.get("split") in ALLOWED_SPLITS:
+                                referenced_splits.add(matched["split"])
+                        if len(referenced_splits) > 1:
+                            errors.append(f"dialogues[{index}].case_ids must not mix development and held_out cases")
+                        if dialogue_split in ALLOWED_SPLITS and referenced_splits and dialogue_split not in referenced_splits:
+                            errors.append(f"dialogues[{index}].split does not match referenced case split")
             if qualifying < 24:
                 errors.append(f"strict mode requires 24 dialogues with 5+ turns; found {qualifying}")
     return errors
