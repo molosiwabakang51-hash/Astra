@@ -156,15 +156,7 @@ class QwenProfileComparisonTests(unittest.TestCase):
                 for index in range(12):
                     rows.append(dict(mode=mode, profile=profile, case=f"case_{index}",
                                     passed=passed, complete=True))
-        original = comparison.evaluate
-        try:
-            comparison.evaluate = lambda *args, **kwargs: dict(cases=rows)
-            result = comparison.run.__globals__["evaluate"]
-            # The native run wrapper is not invoked: verify the reporting code
-            # through a small pure helper added for testability.
-            summary = comparison.sampling_paired_summary(rows)
-        finally:
-            comparison.evaluate = original
+        summary = comparison.sampling_paired_summary(rows)
         self.assertEqual(summary["direct:qwen_direct"]["baseline_correct"], 12)
         self.assertEqual(summary["direct:qwen_direct"]["candidate_correct"], 0)
         self.assertEqual(summary["think:qwen_think"]["both_correct"], 12)
