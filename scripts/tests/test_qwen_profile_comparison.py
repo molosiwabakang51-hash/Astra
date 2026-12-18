@@ -149,6 +149,26 @@ class QwenProfileComparisonTests(unittest.TestCase):
             self.assertFalse(a["cache_prompt"])
             self.assertFalse(b["cache_prompt"])
 
+    def test_sampling_paired_summary_is_built_from_evaluation_rows(self):
+        rows = []
+        for mode in ("direct", "think"):
+            for profile, passed in (("baseline", True), ("qwen_direct", False), ("qwen_think", True)):
+                for index in range(12):
+                    rows.append(dict(mode=mode, profile=profile, case=f"case_{index}",
+                                    passed=passed, complete=True))
+        original = comparison.evaluate
+        try:
+            comparison.evaluate = lambda *args, **kwargs: dict(cases=rows)
+            result = comparison.run.__globals__["evaluate"]
+            # The native run wrapper is not invoked: verify the reporting code
+            # through a small pure helper added for testability.
+            summary = comparison.sampling_paired_summary(rows)
+        finally:
+            comparison.evaluate = original
+        self.assertEqual(summary["direct:qwen_direct"]["baseline_correct"], 12)
+        self.assertEqual(summary["direct:qwen_direct"]["candidate_correct"], 0)
+        self.assertEqual(summary["think:qwen_think"]["both_correct"], 12)
+
     def test_sampling_result_contains_paired_per_mode_comparison(self):
         calls = []
         def fake(payload):
