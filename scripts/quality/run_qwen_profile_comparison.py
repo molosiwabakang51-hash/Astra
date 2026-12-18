@@ -528,25 +528,7 @@ def evaluate(seed, infer, experiment="sampling", normalize=None, context_builder
             key = ("both_correct" if scores["think"] and scores["direct"] else
                    "think_only" if scores["think"] else "direct_only" if scores["direct"] else "neither")
             matched[key] += 1
-    if experiment == "sampling":
-        matched = {}
-        for mode in CAPS:
-            baseline_rows = [row for row in rows if row["mode"] == mode and row["profile"] == "baseline"]
-            for candidate in ("qwen_direct", "qwen_think"):
-                candidate_rows = [row for row in rows if row["mode"] == mode and row["profile"] == candidate]
-                base_map = {row["case"]: row for row in baseline_rows}
-                cand_map = {row["case"]: row for row in candidate_rows}
-                common = sorted(set(base_map) & set(cand_map))
-                matched[f"{mode}:{candidate}"] = dict(
-                    matched_cases=len(common),
-                    baseline_correct=sum(base_map[key]["passed"] for key in common),
-                    candidate_correct=sum(cand_map[key]["passed"] for key in common),
-                    candidate_only_correct=sum(cand_map[key]["passed"] and not base_map[key]["passed"] for key in common),
-                    baseline_only_correct=sum(base_map[key]["passed"] and not cand_map[key]["passed"] for key in common),
-                    both_correct=sum(base_map[key]["passed"] and cand_map[key]["passed"] for key in common),
-                    neither_correct=sum(not base_map[key]["passed"] and not cand_map[key]["passed"] for key in common),
-                    baseline_complete=sum(base_map[key]["complete"] for key in common),
-                    candidate_complete=sum(cand_map[key]["complete"] for key in common))
+    matched = sampling_paired_summary(rows) if experiment == "sampling" else {}
     if experiment in ("authority", "quantitative_check", "context_recovery", "context_transfer", "context_tail", "budget_transfer"):
         domains = (("logic", "quantity", "context", "strategy") if experiment == "budget_transfer" else
                    ("quote", "control") if experiment == "authority" else
@@ -578,6 +560,29 @@ def evaluate(seed, infer, experiment="sampling", normalize=None, context_builder
                 answer_contract_audit=contract_audit, official_ai_rating=None,
                 scope=(f"{len(suite)} synthetic restored-conversation cases per builder; CPU server, not live multi-turn JNI or independent held-out review." if context_experiment else
                        f"{len(suite)} synthetic single-turn problems per mode; CPU server, not Android JNI or independent held-out review."))
+
+
+def sampling_paired_summary(rows):
+    """Return matched exact correctness and completion counts for sampling arms."""
+    matched = {}
+    for mode in CAPS:
+        baseline_rows = [row for row in rows if row["mode"] == mode and row["profile"] == "baseline"]
+        for candidate in ("qwen_direct", "qwen_think"):
+            candidate_rows = [row for row in rows if row["mode"] == mode and row["profile"] == candidate]
+            base_map = {row["case"]: row for row in baseline_rows}
+            cand_map = {row["case"]: row for row in candidate_rows}
+            common = sorted(set(base_map) & set(cand_map))
+            matched[f"{mode}:{candidate}"] = dict(
+                matched_cases=len(common),
+                baseline_correct=sum(base_map[key]["passed"] for key in common),
+                candidate_correct=sum(cand_map[key]["passed"] for key in common),
+                candidate_only_correct=sum(cand_map[key]["passed"] and not base_map[key]["passed"] for key in common),
+                baseline_only_correct=sum(base_map[key]["passed"] and not cand_map[key]["passed"] for key in common),
+                both_correct=sum(base_map[key]["passed"] and cand_map[key]["passed"] for key in common),
+                neither_correct=sum(not base_map[key]["passed"] and not cand_map[key]["passed"] for key in common),
+                baseline_complete=sum(base_map[key]["complete"] for key in common),
+                candidate_complete=sum(cand_map[key]["complete"] for key in common))
+    return matched
 
 
 def run(binary, seed, experiment="sampling", normalize=None, context_builders=None):
