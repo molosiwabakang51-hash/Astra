@@ -528,6 +528,25 @@ def evaluate(seed, infer, experiment="sampling", normalize=None, context_builder
             key = ("both_correct" if scores["think"] and scores["direct"] else
                    "think_only" if scores["think"] else "direct_only" if scores["direct"] else "neither")
             matched[key] += 1
+    if experiment == "sampling":
+        matched = {}
+        for mode in CAPS:
+            baseline_rows = [row for row in rows if row["mode"] == mode and row["profile"] == "baseline"]
+            for candidate in ("qwen_direct", "qwen_think"):
+                candidate_rows = [row for row in rows if row["mode"] == mode and row["profile"] == candidate]
+                base_map = {row["case"]: row for row in baseline_rows}
+                cand_map = {row["case"]: row for row in candidate_rows}
+                common = sorted(set(base_map) & set(cand_map))
+                matched[f"{mode}:{candidate}"] = dict(
+                    matched_cases=len(common),
+                    baseline_correct=sum(base_map[key]["passed"] for key in common),
+                    candidate_correct=sum(cand_map[key]["passed"] for key in common),
+                    candidate_only_correct=sum(cand_map[key]["passed"] and not base_map[key]["passed"] for key in common),
+                    baseline_only_correct=sum(base_map[key]["passed"] and not cand_map[key]["passed"] for key in common),
+                    both_correct=sum(base_map[key]["passed"] and cand_map[key]["passed"] for key in common),
+                    neither_correct=sum(not base_map[key]["passed"] and not cand_map[key]["passed"] for key in common),
+                    baseline_complete=sum(base_map[key]["complete"] for key in common),
+                    candidate_complete=sum(cand_map[key]["complete"] for key in common))
     if experiment in ("authority", "quantitative_check", "context_recovery", "context_transfer", "context_tail", "budget_transfer"):
         domains = (("logic", "quantity", "context", "strategy") if experiment == "budget_transfer" else
                    ("quote", "control") if experiment == "authority" else
