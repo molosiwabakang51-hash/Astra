@@ -1,0 +1,58 @@
+name: Astra agent governance checks
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches:
+      - "automation/**"
+      - "codex/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: astra-governance-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  governance:
+    name: Documentation and repository safety
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - name: Check whitespace errors
+        run: git diff --check
+      - name: Verify project instructions and canonical evidence trackers
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s AGENTS.md
+          test -s docs/CONTINUOUS_DEVELOPMENT.md
+          test -s docs/acie-session-checklist.md
+          test -s docs/ai-quality-evaluation.md
+          test -s docs/stable-release-acceptance.md
+      - name: Reject tracked local secrets and signing material
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import subprocess
+          import sys
+          paths = subprocess.check_output(["git", "ls-files", "-z"]).decode().split("\0")
+          forbidden = []
+          for path in filter(None, paths):
+              name = path.rsplit("/", 1)[-1].lower()
+              if name in {"local.properties", "keystore.properties"}:
+                  forbidden.append(path)
+              elif name.endswith((".jks", ".keystore", ".p12", ".pfx")):
+                  forbidden.append(path)
+              elif name.startswith(".env") and name not in {".env.example"}:
+                  forbidden.append(path)
+          if forbidden:
+              print("Forbidden tracked local/secret files:")
+              print("\n".join(forbidden))
+              sys.exit(1)
+          print("No tracked local configuration or signing-material filenames found.")
+          PY
