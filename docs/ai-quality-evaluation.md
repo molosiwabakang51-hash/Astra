@@ -149,6 +149,19 @@ arbitrary untrusted text.
 - **Partial progress:** report CI passes and unverified handset categories
   separately. Never manufacture scores for tests that were not run.
 
+## Model-only score (reported separately)
+
+The 100-point total is the **complete system**: the calculator, local tools and
+app features can all contribute. To see what Qwen answers without them, send the
+A–D prompts a second time, each starting with `model only:`, in new
+conversations. In multi-turn cases, start **every** message that way, including
+the unrelated ones, because an unprefixed message breaks the model-only history.
+
+Record these under `model_only_cases` in the same run, using the same case IDs.
+The script reports them out of 75 (E and F test the app and handset), beside the
+complete-system score. They are never merged, do not count toward the 8.5/10
+target, and are not the independent ACIE intelligence score.
+
 ## Record template for each two-day review
 
 | Field | Required entry |
