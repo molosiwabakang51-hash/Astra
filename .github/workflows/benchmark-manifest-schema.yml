@@ -1,0 +1,45 @@
+name: Benchmark manifest schema regressions
+
+on:
+  push:
+    branches:
+      - evaluation/strict-manifest-schema-guards-20261218
+    paths:
+      - 'evaluation/validate_benchmark_manifest.py'
+      - 'evaluation/tests/test_benchmark_manifest_validator.py'
+      - 'evaluation/benchmark_cases.example.json'
+      - '.github/workflows/benchmark-manifest-schema.yml'
+  pull_request:
+    paths:
+      - 'evaluation/validate_benchmark_manifest.py'
+      - 'evaluation/tests/test_benchmark_manifest_validator.py'
+      - 'evaluation/benchmark_cases.example.json'
+      - '.github/workflows/benchmark-manifest-schema.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: benchmark-manifest-schema-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  unittest:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Run manifest validator regression tests
+        run: python -m unittest discover -s evaluation/tests -p 'test_benchmark_manifest_validator.py' -v
+      - name: Validate example manifest
+        run: python evaluation/validate_benchmark_manifest.py evaluation/benchmark_cases.example.json
+      - name: Ensure placeholder example fails strict dataset gate
+        run: |
+          if python evaluation/validate_benchmark_manifest.py evaluation/benchmark_cases.example.json --strict; then
+            echo "ERROR: placeholder-only example unexpectedly passed strict dataset gate"
+            exit 1
+          fi

@@ -11,6 +11,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import re
 from pathlib import Path
 from typing import Any
 
@@ -27,6 +28,28 @@ ALLOWED_DOMAINS = {
     "correction_recovery", "multilingual", "tutoring",
 }
 
+PLACEHOLDER_PATTERN = re.compile(r"\b(?:todo|tbd)\b|\bplaceholder(?:\s+(?:prompt|task|turn|example|text|data|answer|question|dialogue)|\s*:)|\breplace[\s_]+with|\blorem\s+ipsum\b", re.IGNORECASE)
+
+
+def contains_placeholder_marker(text: str) -> bool:
+    return PLACEHOLDER_PATTERN.search(text) is not None
+
+
+def normalize_text(text: str) -> str:
+    """Normalize case and whitespace for conservative exact-duplicate detection."""
+    return " ".join(text.casefold().split())
+
+
+def contains_placeholder_value(value: Any) -> bool:
+    """Detect obvious template markers recursively in answer/rubric data."""
+    if isinstance(value, str):
+        return contains_placeholder_marker(value)
+    if isinstance(value, dict):
+        return any(contains_placeholder_value(item) for item in value.values())
+    if isinstance(value, list):
+        return any(contains_placeholder_value(item) for item in value)
+    return False
+
 
 def validate(manifest: Any, strict: bool = False) -> list[str]:
     errors: list[str] = []
@@ -35,9 +58,9 @@ def validate(manifest: Any, strict: bool = False) -> list[str]:
     missing = REQUIRED_TOP_LEVEL - set(manifest)
     if missing:
         errors.append(f"missing top-level fields: {sorted(missing)}")
-    if manifest.get("schema_version") != 1:
-        errors.append("schema_version must equal 1")
-    if manifest.get("track") not in ALLOWED_TRACKS:
+    if isinstance(manifest.get("schema_version"), bool) or not isinstance(manifest.get("schema_version"), int) or manifest.get("schema_version") != 1:
+        errors.append("schema_version must equal integer 1")
+    if not isinstance(manifest.get("track"), str) or manifest.get("track") not in ALLOWED_TRACKS:
         errors.append(f"track must be one of: {sorted(ALLOWED_TRACKS)}")
     if not isinstance(manifest.get("dataset_id"), str) or not manifest.get("dataset_id", "").strip():
         errors.append("dataset_id must be a non-empty string")
@@ -48,6 +71,9 @@ def validate(manifest: Any, strict: bool = False) -> list[str]:
 
     ids: set[str] = set()
     held_out = 0
+    domain_counts = {domain: 0 for domain in ALLOWED_DOMAINS}
+    held_out_domain_counts = {domain: 0 for domain in ALLOWED_DOMAINS}
+    normalized_prompts: dict[str, int] = {}
     for index, case in enumerate(cases):
         prefix = f"cases[{index}]"
         if not isinstance(case, dict):
@@ -59,29 +85,75 @@ def validate(manifest: Any, strict: bool = False) -> list[str]:
         case_id = case.get("case_id")
         if not isinstance(case_id, str) or not case_id.strip():
             errors.append(f"{prefix}.case_id must be a non-empty string")
+        elif case_id != case_id.strip():
+            errors.append(f"{prefix}.case_id must not have leading or trailing whitespace")
         elif case_id in ids:
             errors.append(f"duplicate case_id: {case_id}")
         else:
             ids.add(case_id)
-        if case.get("domain") not in ALLOWED_DOMAINS:
+        domain = case.get("domain")
+        if not isinstance(domain, str) or domain not in ALLOWED_DOMAINS:
             errors.append(f"{prefix}.domain is invalid")
+        else:
+            domain_counts[domain] += 1
         split = case.get("split")
-        if split not in ALLOWED_SPLITS:
+        if not isinstance(split, str) or split not in ALLOWED_SPLITS:
             errors.append(f"{prefix}.split must be development or held_out")
         elif split == "held_out":
             held_out += 1
-        if not isinstance(case.get("prompt"), str) or not case.get("prompt", "").strip():
+            if isinstance(domain, str) and domain in ALLOWED_DOMAINS:
+                held_out_domain_counts[domain] += 1
+        prompt = case.get("prompt")
+        if not isinstance(prompt, str) or not prompt.strip():
             errors.append(f"{prefix}.prompt must be a non-empty string")
-        if not isinstance(case.get("scoring"), dict) or not case.get("scoring"):
-            errors.append(f"{prefix}.scoring must be a non-empty object")
+        else:
+            normalized = normalize_text(prompt)
+            previous = normalized_prompts.get(normalized)
+            if previous is not None:
+                errors.append(f"{prefix}.prompt duplicates normalized prompt in cases[{previous}]")
+            else:
+                normalized_prompts[normalized] = index
+        scoring = case.get("scoring")
+        if (not isinstance(scoring, dict) or not scoring
+                or not isinstance(scoring.get("type"), str)
+                or scoring.get("type") not in {"rubric", "exact_match"}
+                or isinstance(scoring.get("max_points"), bool)
+                or not isinstance(scoring.get("max_points"), int)
+                or scoring.get("max_points") <= 0):
+            errors.append(f"{prefix}.scoring must have type rubric/exact_match and positive integer max_points")
         if "answer_key" not in case:
             errors.append(f"{prefix}.answer_key is required (use null only for rubric-scored tasks)")
+        elif isinstance(scoring, dict) and scoring.get("type") == "exact_match" and not isinstance(case.get("answer_key"), (str, int, float, bool)):
+            errors.append(f"{prefix}.answer_key must be a scalar for exact_match scoring")
+        elif isinstance(scoring, dict) and scoring.get("type") == "rubric" and case.get("answer_key") is not None and not isinstance(case.get("answer_key"), (str, dict, list)):
+            errors.append(f"{prefix}.answer_key must be null or rubric criteria")
 
     if held_out == 0:
         errors.append("at least one held_out case is required")
     if strict:
+        for index, case in enumerate(cases):
+            if not isinstance(case, dict):
+                continue
+            prompt = case.get("prompt")
+            if isinstance(prompt, str) and contains_placeholder_marker(prompt):
+                errors.append(f"cases[{index}].prompt contains a placeholder marker")
+            scoring = case.get("scoring")
+            answer_key = case.get("answer_key")
+            if isinstance(scoring, dict) and scoring.get("type") == "rubric":
+                if not isinstance(answer_key, (str, dict, list)) or not answer_key:
+                    errors.append(f"cases[{index}].answer_key requires non-empty rubric criteria in strict mode")
+                elif contains_placeholder_value(answer_key):
+                    errors.append(f"cases[{index}].answer_key contains a placeholder marker")
+            elif isinstance(scoring, dict) and scoring.get("type") == "exact_match":
+                if answer_key is None or contains_placeholder_value(answer_key):
+                    errors.append(f"cases[{index}].answer_key must contain a real expected answer in strict mode")
         if len(cases) < 120:
             errors.append(f"strict mode requires at least 120 cases; found {len(cases)}")
+        for domain in sorted(ALLOWED_DOMAINS):
+            if domain_counts[domain] < 8:
+                errors.append(f"strict mode requires at least 8 cases in domain {domain}; found {domain_counts[domain]}")
+            if held_out_domain_counts[domain] < 2:
+                errors.append(f"strict mode requires at least 2 held_out cases in domain {domain}; found {held_out_domain_counts[domain]}")
         if held_out / len(cases) < 0.25:
             errors.append(f"strict mode requires at least 25% held_out; found {held_out}/{len(cases)}")
         dialogues = manifest.get("dialogues")
@@ -90,6 +162,7 @@ def validate(manifest: Any, strict: bool = False) -> list[str]:
         else:
             qualifying = 0
             dialogue_ids: set[str] = set()
+            dialogue_sequences: dict[tuple[str, ...], int] = {}
             for index, dialogue in enumerate(dialogues):
                 if not isinstance(dialogue, dict):
                     errors.append(f"dialogues[{index}] must be an object")
@@ -98,6 +171,8 @@ def validate(manifest: Any, strict: bool = False) -> list[str]:
                 turns = dialogue.get("turns")
                 if not isinstance(dialogue_id, str) or not dialogue_id.strip():
                     errors.append(f"dialogues[{index}].dialogue_id must be non-empty")
+                elif dialogue_id != dialogue_id.strip():
+                    errors.append(f"dialogues[{index}].dialogue_id must not have leading or trailing whitespace")
                 elif dialogue_id in dialogue_ids:
                     errors.append(f"duplicate dialogue_id: {dialogue_id}")
                 else:
@@ -106,8 +181,45 @@ def validate(manifest: Any, strict: bool = False) -> list[str]:
                     not isinstance(turn, str) or not turn.strip() for turn in (turns or [])
                 ):
                     errors.append(f"dialogues[{index}].turns must be a list of non-empty strings")
-                elif len(turns) >= 5:
-                    qualifying += 1
+                elif any(contains_placeholder_marker(turn) for turn in turns):
+                    errors.append(f"dialogues[{index}].turns contain a placeholder marker")
+                else:
+                    normalized_turns = tuple(normalize_text(turn) for turn in turns)
+                    previous = dialogue_sequences.get(normalized_turns)
+                    if previous is not None:
+                        errors.append(f"dialogues[{index}] duplicates normalized turn sequence in dialogues[{previous}]")
+                    else:
+                        dialogue_sequences[normalized_turns] = index
+                    if len(turns) >= 5:
+                        qualifying += 1
+                if strict:
+                    case_refs = dialogue.get("case_ids")
+                    dialogue_split = dialogue.get("split")
+                    if not isinstance(dialogue_split, str) or dialogue_split not in ALLOWED_SPLITS:
+                        errors.append(f"dialogues[{index}].split must be development or held_out in strict mode")
+                    if not isinstance(case_refs, list) or not case_refs:
+                        errors.append(f"dialogues[{index}].case_ids must be a non-empty case-ID list in strict mode")
+                    else:
+                        seen_refs: set[str] = set()
+                        referenced_splits: set[str] = set()
+                        for ref_index, case_ref in enumerate(case_refs):
+                            if not isinstance(case_ref, str) or not case_ref.strip():
+                                errors.append(f"dialogues[{index}].case_ids[{ref_index}] must be a non-empty string")
+                                continue
+                            if case_ref in seen_refs:
+                                errors.append(f"dialogues[{index}].case_ids contains duplicate reference: {case_ref}")
+                                continue
+                            seen_refs.add(case_ref)
+                            if case_ref not in ids:
+                                errors.append(f"dialogues[{index}].case_ids references unknown case_id: {case_ref}")
+                                continue
+                            matched = next((item for item in cases if isinstance(item, dict) and item.get("case_id") == case_ref), None)
+                            if matched is not None and matched.get("split") in ALLOWED_SPLITS:
+                                referenced_splits.add(matched["split"])
+                        if len(referenced_splits) > 1:
+                            errors.append(f"dialogues[{index}].case_ids must not mix development and held_out cases")
+                        if dialogue_split in ALLOWED_SPLITS and referenced_splits and dialogue_split not in referenced_splits:
+                            errors.append(f"dialogues[{index}].split does not match referenced case split")
             if qualifying < 24:
                 errors.append(f"strict mode requires 24 dialogues with 5+ turns; found {qualifying}")
     return errors
@@ -122,7 +234,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Validate Astra benchmark manifest structure (not model quality).")
     parser.add_argument("manifest", type=Path)
     parser.add_argument("--strict", action="store_true",
-                        help="enforce proposed 120-case, 25%% held-out and 24×5-turn dialogue minimums")
+                        help="enforce proposed 120-case, per-domain coverage, 25%% held-out and 24×5-turn dialogue minimums")
     args = parser.parse_args()
     try:
         manifest = json.loads(args.manifest.read_text(encoding="utf-8"))
