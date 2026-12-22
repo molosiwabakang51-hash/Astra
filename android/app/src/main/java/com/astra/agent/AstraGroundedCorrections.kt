@@ -131,13 +131,33 @@ internal object AstraGroundedCorrections {
         // units followed by a blind prefix cut that may erase the topic.
         fun original(limit: Int): String =
             text(focusWithin?.invoke(limit - 2) ?: focusedOriginal, limit)
+        // The record is at most 220 units: labels take 42 with one correction
+        // and 61 with two. Quotes share the rest according to what they need,
+        // and the newest correction is served before the older one.
         return if (corrections.size == 1) {
-            "Earlier owner: " + original(88) +
-                " | Later owner correction: " + text(corrections.single(), 76)
+            val wanted = text(corrections.single(), 160).length
+            val earlier = original((178 - wanted).coerceIn(56, 88))
+            "Earlier owner: " + earlier +
+                " | Later owner correction: " + ends(corrections.single(), 178 - earlier.length)
         } else {
-            "Earlier owner: " + original(56) +
-                " | Owner correction 1: " + text(corrections[0], 46) +
-                " | Owner correction 2: " + text(corrections[1], 46)
+            val older = text(corrections[0], 160).length
+            val newer = text(corrections[1], 160).length
+            val earlier = original((159 - older - newer).coerceIn(40, 56))
+            val room = 159 - earlier.length
+            val latest = ends(corrections[1], maxOf(room - older, room / 2))
+            "Earlier owner: " + earlier +
+                " | Owner correction 1: " + ends(corrections[0], room - latest.length) +
+                " | Owner correction 2: " + latest
         }
+    }
+
+    // A long quote keeps both ends: the correction wording is at the start and
+    // the new value is often at the end.
+    private fun ends(raw: String, limit: Int): String {
+        val value = text(raw, raw.length)
+        if (value.length <= limit) return value
+        val head = text(value, limit / 2)
+        val tail = value.takeLast(limit - head.length - 1).dropWhile { it.isLowSurrogate() }
+        return "$head…$tail"
     }
 }

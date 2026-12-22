@@ -133,4 +133,42 @@ class AstraGroundedCorrectionsTest {
             assertTrue(later, annotate(later) != null)
         }
     }
+
+    @Test
+    fun latestValueSurvivesALongerCorrection() {
+        fun annotate(vararg later: String) = AstraGroundedCorrections.annotated(
+            listOf(msg("You", "My bond maturity is seven years.")) + later.map { msg("You", it) },
+            0, "My bond maturity is seven years."
+        )!!
+        val one = annotate(
+            "Actually, after checking the paperwork with the bank this morning, the maturity is three years."
+        )
+        assertTrue(one, one.contains("three years") && one.length <= 220)
+        val two = annotate(
+            "Actually, I think the bond maturity is five years.",
+            "Correction: I checked again and it is three years."
+        )
+        assertTrue(two, two.contains("five years") && two.contains("three years") && two.length <= 220)
+    }
+
+    @Test
+    fun shortenedCorrectionsNeverSplitCharacters() {
+        for (pad in listOf("", "a")) {
+            val result = AstraGroundedCorrections.annotated(
+                listOf(
+                    msg("You", "My bond maturity is seven years."),
+                    msg("You", "Actually, " + pad + "😀".repeat(60) + " three years."),
+                    msg("You", "Correction: " + pad + "😀".repeat(60) + " two years.")
+                ), 0, "My bond maturity is seven years."
+            )!!
+            assertTrue(result.length <= 220)
+            assertTrue(result.contains("three years") && result.contains("two years"))
+            assertTrue(result.indices.none { i ->
+                Character.isHighSurrogate(result[i]) &&
+                    (i + 1 == result.length || !Character.isLowSurrogate(result[i + 1])) ||
+                    Character.isLowSurrogate(result[i]) &&
+                    (i == 0 || !Character.isHighSurrogate(result[i - 1]))
+            })
+        }
+    }
 }
