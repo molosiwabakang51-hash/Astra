@@ -410,6 +410,15 @@ internal object AstraConversationContext {
         """^(?:actually|correction|instead|rather|sorry|i meant|no)[ ]*[,;:][ ]*"""
     )
 
+    // "No, three years." A comma-style mark and a complete short value are
+    // required, so "No one knows" or "No, one more question" do not match.
+    private val spelledCorrection = Regex(
+        """no\s*[,;:]\s*(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|twenty|thirty)""" +
+            """(?:\s+(?:years?|months?|weeks?|days?|percent))?\s*[.!]?"""
+    )
+
+    internal fun isSpelledCorrection(value: String): Boolean = spelledCorrection.matches(value)
+
     internal fun isQuantityDependency(text: String): Boolean {
         val normalized = text.trim().lowercase(java.util.Locale.ROOT)
         if (normalized.length > 150 || normalized.any { it.isISOControl() }) return false
@@ -431,7 +440,7 @@ internal object AstraConversationContext {
                     startsWithPhrase(rest, it)
                 } || rest.firstOrNull()?.isDigit() == true ||
                 // "No, three years." The same narrow spelled form as memory search.
-                AstraGroundedCorrections.isSpelledCorrection(message) ||
+                isSpelledCorrection(message) ||
                 // Signed values are as valid as unsigned values in a short
                 // owner correction. Require a digit immediately after the
                 // sign, so a dash introducing prose is not a numeric marker.
