@@ -16,6 +16,10 @@ def full_run():
     }}
 
 
+def model_only(value):
+    return {f"{domain}{n}": value for domain in "ABCD" for n in range(1, 6)}
+
+
 class PhoneQualityScoreTest(unittest.TestCase):
     def test_two_complete_runs_can_reach_target(self):
         report = evaluate({"runs": [full_run(), full_run()]})
@@ -93,6 +97,34 @@ class PhoneQualityScoreTest(unittest.TestCase):
         run["cases"]["A1"] = True
         with self.assertRaises(ValueError):
             evaluate({"runs": [run]})
+
+    def test_model_only_is_reported_apart_from_complete_system(self):
+        run = full_run()
+        run["model_only_cases"] = model_only("fail")
+        report = evaluate({"runs": [run, run]})
+        self.assertEqual(100, report["runs"][0]["points"])
+        self.assertEqual(0, report["runs"][0]["model_only"]["points"])
+        self.assertTrue(report["target_8_5_verified"])
+
+    def test_complete_system_passes_never_fill_in_model_only(self):
+        result = evaluate({"runs": [full_run()]})["runs"][0]["model_only"]
+        self.assertIsNone(result["points"])
+        self.assertEqual(20, len(result["missing_cases"]))
+
+    def test_full_model_only_run_has_its_own_maximum(self):
+        run = full_run()
+        run["model_only_cases"] = model_only("pass")
+        result = evaluate({"runs": [run]})["runs"][0]["model_only"]
+        self.assertEqual((75, 75), (result["points"], result["max_points"]))
+        run["metadata"]["airplane_mode"] = False
+        self.assertIsNone(evaluate({"runs": [run]})["runs"][0]["model_only"]["points"])
+
+    def test_model_only_rejects_tool_and_device_cases(self):
+        for key in ("E1", "F1"):
+            run = full_run()
+            run["model_only_cases"] = {key: "pass"}
+            with self.subTest(key=key), self.assertRaisesRegex(ValueError, "A-D"):
+                evaluate({"runs": [run]})
 
 
 if __name__ == "__main__":
