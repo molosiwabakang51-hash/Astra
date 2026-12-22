@@ -17,7 +17,8 @@ internal object AstraGroundedMemory {
         val source: String,
         val excerpt: String,
         val score: Int,
-        val sequence: Int
+        val sequence: Int,
+        val differs: Boolean = false
     )
 
     private const val PROMPT_LIMIT = 2_450
@@ -60,6 +61,9 @@ internal object AstraGroundedMemory {
         appendLine("If the excerpts do not establish the answer, say the evidence is insufficient.")
         appendLine("A saved Astra reply is not an owner statement or a verified fact.")
         appendLine("When later owner corrections appear, use the latest value rather than the superseded one.")
+        if (evidence.any { it.differs }) {
+            appendLine("Owner statements differ with no marked correction: give both in order and ask which applies.")
+        }
         appendLine("Do not invent facts or claim that you consulted the internet.")
         appendLine("Be brief. Explain uncertainty; cite only source IDs actually listed below.")
         appendLine("Topical similarity alone is not proof that a passage answers the question.")
@@ -144,7 +148,7 @@ internal object AstraGroundedMemory {
         var sequence = 0
         val ranked = AstraMemoryEvidenceRanker(4)
 
-        fun consider(source: String, raw: String, sourceBoost: Int) {
+        fun consider(source: String, raw: String, sourceBoost: Int, differs: Boolean = false) {
             if (raw.isBlank()) return
             val line = AstraUnicodeBounds.prefix(raw.replace(Regex("""\s+"""), " ").trim(), 2_000)
             if (!AstraConceptMatching.compare(tokens, tokenize(line).toSet()).eligible) return
@@ -156,7 +160,7 @@ internal object AstraGroundedMemory {
             if (!match.eligible) return
             val score = match.weight + sourceBoost +
                 (if (match.count == queryConcepts && match.exact > 0) 12 else 0)
-            val item = Evidence(source, excerpt, score, sequence++)
+            val item = Evidence(source, excerpt, score, sequence++, differs)
             ranked.offer(item)
         }
 
@@ -199,10 +203,15 @@ internal object AstraGroundedMemory {
                             messages, index, excerpt(candidateText, tokens)
                         ) { limit -> excerpt(candidateText, tokens, limit) }
                     } else null
+                    val differing = if (onTopic && corrected == null) {
+                        AstraGroundedCorrections.differing(messages, index)
+                    } else null
                     consider(
                         source(index),
-                        corrected ?: entry.text,
-                        boost
+                        corrected ?: differing ?: entry.text,
+                        // Rank the linked pair ahead of its later half alone.
+                        if (differing != null) boost + 1 else boost,
+                        differing != null
                     )
                 }
             }

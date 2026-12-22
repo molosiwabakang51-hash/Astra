@@ -414,4 +414,36 @@ class AstraGroundedMemoryTest {
         assertTrue(brief.sourceFooter().contains("［S99］"))
         assertFalse(brief.sourceFooter().contains("[S99]"))
     }
+
+    @org.junit.Test
+    fun unmarkedDifferingRentShowsBothInOrder() {
+        fun said(role: String, text: String) = AstraChatArchive.Message(role, text)
+        val brief = AstraGroundedMemory.retrieve(
+            AstraGroundedMemory.parse("ask memory about my rent")!!,
+            emptyList(), emptyList(),
+            listOf(
+                said("You", "My rent is 2,000 pula."),
+                said("Astra", "Noted."),
+                said("You", "Suggest a dinner with rice."),
+                said("You", "My rent is 2500 pula.")
+            ),
+            emptyList()
+        )
+        val linked = brief.evidence.firstOrNull { it.excerpt.startsWith("Earlier owner:") }
+        org.junit.Assert.assertNotNull("the two values are not linked", linked)
+        org.junit.Assert.assertTrue(
+            linked!!.excerpt.indexOf("2,000") < linked.excerpt.indexOf("2500"))
+        org.junit.Assert.assertTrue(brief.modelPrompt().contains("ask which applies"))
+    }
+
+    @Test fun matchingOrSeparateStatementsAreNotLinked() {
+        fun link(at: Int, vararg said: String) =
+            AstraGroundedCorrections.differing(said.map { msg("You", it) }, at)
+        assertNull(link(0, "My rent is 2,000 pula.", "My rent is P2000."))
+        assertNull(link(0, "My rent is 2000 pula.", "My shop rent is 900 pula."))
+        assertNull(link(0, "My rent is 2000.", "My rent is 2500.", "My rent is 3000."))
+        assertNotNull(link(1, "My rent is 2000.", "My rent is 2500.", "My rent is 3000."))
+        assertNull(link(0, "My rent is 2000.", "My rent is 2500.", "Actually, make it 2600."))
+        assertNotNull(link(0, "My rent is P2,000.", "My rent is now 2500 pula."))
+    }
 }

@@ -237,6 +237,19 @@ internal object AstraConversationContext {
                     linkedCorrections.asReversed() + secondaryCorrections.asReversed()
             }
         } else emptyList()
+        // A short follow-up ("And the maturity?") has one topic word, too
+        // few for the chain above. If the latest matching owner statement
+        // was corrected, keep the correction with it.
+        val shortTopicChain = if (!ownerRecall && keywords.size == 1 &&
+            !current.startsWith("SAME-CHAT FOLLOW-UP CONTEXT (")
+        ) {
+            valid.lastOrNull {
+                it.value.role == "user" && !isCorrection(it.value.content) && overlap(it) == 1
+            }?.let { anchor ->
+                retainedCorrections(anchor).takeIf { it.isNotEmpty() }
+                    ?.let { prioritizeChain(anchor, it) }
+            }.orEmpty()
+        } else emptyList()
         val linkedIndices = topicalCorrections.map { it.index }.toSet()
         // A correction from another topic must not re-enter through the
         // generic recency fallback after failing the topic-chain check.
@@ -253,7 +266,7 @@ internal object AstraConversationContext {
                 ownerRecall && keywords.isNotEmpty() ->
                     relevantRecentOwners
                 ownerRecall -> recentOwners + candidates.asReversed()
-                else -> topicalCorrections + recent.asReversed() + retrieved + candidates.asReversed()
+                else -> topicalCorrections + shortTopicChain + recent.asReversed() + retrieved + candidates.asReversed()
             }
         ).distinctBy { it.index }.filterNot(::unrelatedCorrection)
         fun selectExcerpts(budget: Int): List<Pair<Int, String>> {
@@ -397,7 +410,16 @@ internal object AstraConversationContext {
         """^(?:actually|correction|instead|rather|sorry|i meant|no)[ ]*[,;:][ ]*"""
     )
 
-    private fun isQuantityDependency(text: String): Boolean {
+    // "No, three years." A comma-style mark and a complete short value are
+    // required, so "No one knows" or "No, one more question" do not match.
+    private val spelledCorrection = Regex(
+        """no\s*[,;:]\s*(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|twenty|thirty)""" +
+            """(?:\s+(?:years?|months?|weeks?|days?|percent))?\s*[.!]?"""
+    )
+
+    internal fun isSpelledCorrection(value: String): Boolean = spelledCorrection.matches(value)
+
+    internal fun isQuantityDependency(text: String): Boolean {
         val normalized = text.trim().lowercase(java.util.Locale.ROOT)
         if (normalized.length > 150 || normalized.any { it.isISOControl() }) return false
         val body = normalized.replaceFirst(quantityCorrectionMarker, "")
@@ -417,6 +439,8 @@ internal object AstraConversationContext {
             if (listOf("make", "change", "use", "it", "that").any {
                     startsWithPhrase(rest, it)
                 } || rest.firstOrNull()?.isDigit() == true ||
+                // "No, three years." The same narrow spelled form as memory search.
+                isSpelledCorrection(message) ||
                 // Signed values are as valid as unsigned values in a short
                 // owner correction. Require a digit immediately after the
                 // sign, so a dash introducing prose is not a numeric marker.
@@ -466,6 +490,39 @@ internal object AstraConversationContext {
         return anchorTerms.size >= 2 && namedTerms.none(anchorTerms::contains)
     }
 
+    // "Back to the bond." then "Actually, make it two years."
+    private val topicReturn = Regex(
+        """(?i)^(?:going |coming )?(?:back|returning) to (?:the|my) ([\p{L}\p{N}_ -]{3,60})[.:!]?$"""
+    )
+
+    /**
+     * Corrections made right after the owner explicitly returns to a topic.
+     * The named words must identify this statement and no other earlier one.
+     */
+    private fun returnedCorrections(
+        anchor: IndexedValue<Turn>,
+        timeline: List<IndexedValue<Turn>>,
+        already: List<IndexedValue<Turn>>
+    ): List<IndexedValue<Turn>> {
+        val owners = timeline.filter { it.value.role == "user" && it.index > anchor.index }
+        val at = owners.indexOfLast { topicReturn.matches(it.value.content.trim()) }
+        if (at < 0) return emptyList()
+        val marker = owners[at]
+        val named = significantWords(
+            topicReturn.matchEntire(marker.value.content.trim())!!.groupValues[1]
+        )
+        val matching = timeline.filter {
+            it.index < marker.index && it.value.role == "user" &&
+                !isCorrection(it.value.content) &&
+                !topicReturn.matches(it.value.content.trim()) &&
+                significantWords(it.value.content).containsAll(named)
+        }
+        if (named.isEmpty() || matching.singleOrNull()?.index != anchor.index) return emptyList()
+        val after = owners.drop(at + 1).takeWhile { isCorrection(it.value.content) }.take(3)
+        if (after.isEmpty()) return emptyList()
+        return (listOf(marker) + after).filter { step -> already.none { it.index == step.index } }
+    }
+
     private fun relatedCorrections(
         anchor: IndexedValue<Turn>,
         timeline: List<IndexedValue<Turn>>
@@ -489,7 +546,7 @@ internal object AstraConversationContext {
             result.add(turn)
             previousOwnerIndex = turn.index
         }
-        return CorrectionChain(result, false)
+        return CorrectionChain(result + returnedCorrections(anchor, timeline, result), false)
     }
 
     // Identifiers such as PRIVATE_BOND_FACT are single tokens, not

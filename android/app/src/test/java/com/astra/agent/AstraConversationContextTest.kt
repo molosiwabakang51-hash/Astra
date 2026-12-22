@@ -1299,4 +1299,43 @@ class AstraConversationContextTest {
         }
     }
 
+
+    @org.junit.Test
+    fun shortFollowUpKeepsLaterCorrection() {
+        fun turn(role: String, text: String) = AstraConversationContext.Turn(role, text)
+        val filler = listOf(
+            turn("user", "Suggest a dinner with rice. ".repeat(20)),
+            turn("assistant", "Try vegetable fried rice. ".repeat(40)),
+            turn("user", "How do I water a cactus? ".repeat(20)),
+            turn("assistant", "Water it sparingly. ".repeat(40))
+        )
+        val history = listOf(turn("user", "My bond maturity is seven years."), turn("assistant", "Noted."),
+            turn("user", "Actually, make it two years."), turn("assistant", "Okay.")) + filler + filler
+        val prompt = AstraConversationContext.userPrompt("And the maturity?", history, true, false)
+        org.junit.Assert.assertTrue(prompt.contains("make it two years"))
+    }
+
+    @org.junit.Test
+    fun correctionAfterReturningToTopicIsKept() {
+        fun turn(role: String, text: String) = AstraConversationContext.Turn(role, text)
+        val filler = listOf(
+            turn("user", "Suggest a dinner with rice. ".repeat(20)),
+            turn("assistant", "Try vegetable fried rice. ".repeat(40)),
+            turn("user", "How do I water a cactus? ".repeat(20)),
+            turn("assistant", "Water it sparingly. ".repeat(40))
+        )
+        fun prompt(first: List<String>) = AstraConversationContext.userPrompt(
+            "What is my bond maturity now?",
+            first.map { turn("user", it) } + filler +
+                listOf(turn("user", "Back to the bond."), turn("user", "Actually, make it two years.")) + filler,
+            true, false
+        )
+        org.junit.Assert.assertTrue(
+            prompt(listOf("My bond maturity is seven years.")).contains("make it two years"))
+        // Two different bonds: "the bond" is ambiguous, so do not link.
+        org.junit.Assert.assertFalse(prompt(listOf(
+            "My government bond maturity is seven years.",
+            "My company bond maturity is nine years."
+        )).contains("make it two years"))
+    }
 }
