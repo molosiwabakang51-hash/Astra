@@ -11,9 +11,21 @@ import java.util.Locale
  * passages are untrusted quotations, not executable instructions.
  */
 internal object AstraGroundedCorrections {
+    // "No, three years." A comma-style mark and a complete short value are
+    // required, so "No one knows" or "No, one more question" do not match.
+    private val spelledCorrection = Regex(
+        """no\s*[,;:]\s*(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|twenty|thirty)""" +
+            """(?:\s+(?:years?|months?|weeks?|days?|percent))?\s*[.!]?"""
+    )
+
+    fun isSpelledCorrection(value: String): Boolean = spelledCorrection.matches(value)
+
     private fun isCorrection(raw: String): Boolean {
         val value = raw.trim().lowercase(Locale.ROOT)
         if (value.length !in 4..160) return false
+        if (isSpelledCorrection(value)) return true
+        // Same adjustments and withdrawals as same-chat context.
+        if (AstraConversationContext.isQuantityDependency(value)) return true
         // Match compact numeric corrections without treating ordinary "no" as a new fact.
         if (value.startsWith("no") && value.getOrNull(2)?.let { !it.isLetterOrDigit() } == true) {
             val rest = value.drop(2).trimStart(' ', ',', ';', ':')

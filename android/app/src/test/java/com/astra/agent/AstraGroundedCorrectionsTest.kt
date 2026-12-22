@@ -106,4 +106,31 @@ class AstraGroundedCorrectionsTest {
         org.junit.Assert.assertTrue(result.contains("50 percent"))
         org.junit.Assert.assertFalse(result.contains("30 percent"))
     }
+
+    @Test
+    fun spelledNumberCorrectionStaysAttached() {
+        fun annotate(later: String) = AstraGroundedCorrections.annotated(
+            listOf(
+                AstraChatArchive.Message("You", "The bond maturity is seven years"),
+                AstraChatArchive.Message("You", later)
+            ), 0, "The bond maturity is seven years"
+        )
+        assertTrue(annotate("No, three years.")!!.contains("three years"))
+        assertNull(annotate("No one knows"))
+        assertNull(annotate("No, one more question"))
+    }
+
+    @Test
+    fun relativeAdjustmentStaysAttached() {
+        fun annotate(later: String) = AstraGroundedCorrections.annotated(
+            listOf(msg("You", "The bond maturity is seven years"), msg("You", later)),
+            0, "The bond maturity is seven years"
+        )
+        assertTrue(annotate("Increase it by 2 years.")!!.contains("Increase it by 2 years"))
+        assertNull(annotate("Increase my savings by 2 percent"))
+        for (later in listOf("Subtract 2 years from it.", "Add 2 years to it.",
+            "The current amount is unknown.")) {
+            assertTrue(later, annotate(later) != null)
+        }
+    }
 }
