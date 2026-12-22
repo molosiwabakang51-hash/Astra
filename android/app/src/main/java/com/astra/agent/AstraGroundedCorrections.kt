@@ -11,6 +11,64 @@ import java.util.Locale
  * passages are untrusted quotations, not executable instructions.
  */
 internal object AstraGroundedCorrections {
+    // "My rent is 2,000 pula." A short, complete statement of one number.
+    private val statedValue = Regex(
+        """(?i)((?:my|our)\s+[\p{L}][\p{L} -]{1,40}?)\s+(?:is|are)\s+(?:now\s+)?(?:(p|bwp)\s?)?""" +
+            """([0-9]{1,3}(?:,[0-9]{3})+(?:\.[0-9]{1,4})?|[0-9]{1,12}(?:\.[0-9]{1,4})?)""" +
+            """(?:\s*(pula|bwp|percent|%|years?|months?|weeks?|days?))?\s*[.!]?"""
+    )
+
+    private data class Stated(
+        val subject: String,
+        val amount: java.math.BigDecimal,
+        val unit: String,
+        val words: String
+    )
+
+    private fun stated(message: AstraChatArchive.Message): Stated? {
+        if (message.role != "You") return null
+        val words = message.text.trim()
+        if (words.length > 80) return null
+        val match = statedValue.matchEntire(words) ?: return null
+        val (subject, currency, number, suffix) = match.destructured
+        val unit = when (val named = suffix.lowercase(Locale.ROOT)) {
+            "pula", "bwp" -> "pula"
+            "%" -> "percent"
+            "" -> if (currency.isEmpty()) "" else "pula"
+            else -> named.removeSuffix("s")
+        }
+        return Stated(
+            subject.lowercase(Locale.ROOT).replace(Regex("""\s+"""), " "),
+            number.replace(",", "").toBigDecimal(), unit, words
+        )
+    }
+
+    /**
+     * One subject stated twice in the same chat with different numbers and no
+     * correction wording. Quote both in order so the owner can say which
+     * applies. Only the value just before the latest one is linked.
+     */
+    fun differing(messages: List<AstraChatArchive.Message>, index: Int): String? {
+        val earlier = messages.getOrNull(index)?.let(::stated) ?: return null
+        var latest: Stated? = null
+        var latestIndex = index
+        for (next in index + 1 until messages.size) {
+            val found = stated(messages[next]) ?: continue
+            if (found.subject != earlier.subject || found.unit != earlier.unit) continue
+            val seen = latest
+            if (seen != null && seen.amount.compareTo(found.amount) != 0) return null
+            latest = found
+            latestIndex = next
+        }
+        val newest = latest ?: return null
+        // A marked correction of the newest value is handled by annotated().
+        if (newest.amount.compareTo(earlier.amount) == 0 ||
+            annotated(messages, latestIndex, newest.words) != null
+        ) return null
+        return "Earlier owner: " + text(earlier.words, 80) +
+            " | Later owner statement: " + text(newest.words, 80)
+    }
+
     private fun isCorrection(raw: String): Boolean {
         val value = raw.trim().lowercase(Locale.ROOT)
         if (value.length !in 4..160) return false
